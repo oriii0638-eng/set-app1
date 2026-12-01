@@ -955,7 +955,15 @@ async function api(req, res, url) {
     const docs = [];
     if (col === 'coaches') {
       const adm = adminUser();
-      for (const k in db.docs) if (k.startsWith('coaches/') && !(adm && k.slice(8) === adm.id)) docs.push({ id: k.slice(8), data: db.docs[k] });
+      /* ברשימת המאמנים לבחירה מוצגים רק המאמנים המאושרים (ברירת מחדל: שילי). אפשר לשנות עם COACH_SHOW=שם1,שם2.
+         אם אף מאמן לא תואם לרשימה, מוצגים כולם כמו קודם, כדי שלא תישאר רשימה ריקה */
+      const SHOW = String(process.env.COACH_SHOW || 'שילי,שלי,shelly,shely,sheli,shili,shily').split(',').map(x => normName(x)).filter(Boolean);
+      const shown = (id, d) => { const cu = Object.values(db.users).find(x => x.id === id); let dn = d && d.name; if (!dn && d && d.json) { try { dn = JSON.parse(d.json).name; } catch (e) {} }
+        return [cu && cu.name, dn].some(n => { n = normName(n); return !!n && SHOW.some(w => n === w || n.split(/[ ._-]/)[0] === w); }); };
+      const all = [];
+      for (const k in db.docs) if (k.startsWith('coaches/') && !(adm && k.slice(8) === adm.id)) all.push({ id: k.slice(8), data: db.docs[k] });
+      const only = all.filter(x => shown(x.id, x.data));
+      (only.length ? only : all).forEach(x => docs.push(x));
     } else if (col === 'trainees' && isCoach(me)) {
       for (const k in db.docs) if (k.startsWith('trainees/') && db.docs[k].coachUid === me.id) docs.push({ id: k.slice(9), data: db.docs[k] });
     } else return send(res, 403, { error: 'forbidden' });
