@@ -1,6 +1,6 @@
 'use strict';
 // שרת "סט": חשבונות (שם משתמש וסיסמה) ואחסון נתונים. בלי תלויות חיצוניות, רק Node.js 18 ומעלה.
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
 
 const PORT = Number(process.env.PORT) || 3000;
 const COACH_KEY = process.env.COACH_KEY || '';            // אם מוגדר, נדרש כדי להירשם כמאמן
@@ -169,6 +169,17 @@ function scrypt(pw, salt) {
 function send(res, code, body, headers) {
   const h = Object.assign({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, headers || {});
   if (typeof body === 'object' && !Buffer.isBuffer(body)) { body = JSON.stringify(body); h['Content-Type'] = 'application/json; charset=utf-8'; }
+  // gzip for text responses (the app page is ~1.1MB); falls back to plain on any error
+  const ae = (res.req && res.req.headers && res.req.headers['accept-encoding']) || '';
+  const ct = String(h['Content-Type'] || '');
+  const len = typeof body === 'string' ? Buffer.byteLength(body) : (body ? body.length : 0);
+  if (len > 1024 && !h['Content-Encoding'] && /\bgzip\b/.test(ae) && /^(text\/|application\/(json|javascript|manifest\+json)|image\/svg)/.test(ct)) {
+    return zlib.gzip(body, { level: 6 }, (e, z) => {
+      if (e) { res.writeHead(code, h); return res.end(body); }
+      h['Content-Encoding'] = 'gzip'; h['Vary'] = 'Accept-Encoding';
+      res.writeHead(code, h); res.end(z);
+    });
+  }
   res.writeHead(code, h); res.end(body);
 }
 function readBody(req) {
