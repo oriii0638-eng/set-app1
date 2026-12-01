@@ -1022,7 +1022,17 @@ const foodHandle = require('./fooddb.js')(path.dirname(DATA_FILE), send);
 const isDevG = u => !!u && u.role === 'coach' && (adminUserG() === u || String(process.env.ADMIN_NAMES || '').split(',').map(x => normName(x)).filter(Boolean).includes(u.name));
 const coinsHandle = require('./coins.js')(db, save, send, readBody, userFor, isDevG);
 const iapMod = require('./iap.js');
-const iapHandle = iapMod(db, save, send, userFor, readBody, undefined, u => { if (refReward(u)) save(); });
+/* התראה לטלפון של המנהל על כל מנוי חדש ועל מעבר מניסיון לתשלום */
+const SUB_NAMES = { 'com.setapp.workout.monthly': 'מנוי חודשי', 'com.setapp.workout.yearly': 'מנוי שנתי', 'com.setapp.workout.coach': 'ליווי אישי' };
+const iapHandle = iapMod(db, save, send, userFor, readBody, undefined, u => { if (refReward(u)) save(); }, (u, ev) => {
+  const adm = adminUserG(); if (!adm || !u || adm.id === u.id) return;
+  const test = ev.env && ev.env !== 'Production' ? ' (בדיקה, לא תשלום אמיתי)' : '';
+  const what = SUB_NAMES[ev.productId] || 'מנוי', who = u.email ? u.name + ' · ' + u.email : u.name;
+  const msg = ev.trial ? { title: 'התחיל ניסיון חינם 🎉', body: who + ' התחיל ' + what + ' בתקופת ניסיון' + test }
+    : ev.first ? { title: 'מנוי חדש בתשלום 💰', body: who + ' רכש ' + what + test }
+    : { title: 'ניסיון הפך למנוי בתשלום 💰', body: who + ' ממשיך עם ' + what + test };
+  pushHandle.notify(adm.id, Object.assign({ kind: 'adminsub' + String(u.id).slice(0, 6) + (ev.trial ? 't' : 'p'), url: '/' }, msg)).catch(() => 0);
+});
 const STATIC = { '/terms': ['text/html; charset=utf-8', 'terms.html'], '/terms.html': ['text/html; charset=utf-8', 'terms.html'], '/privacy': ['text/html; charset=utf-8', 'privacy.html'], '/accessibility': ['text/html; charset=utf-8', 'accessibility.html'], '/accessibility.html': ['text/html; charset=utf-8', 'accessibility.html'], '/privacy.html': ['text/html; charset=utf-8', 'privacy.html'], '/sw.js': ['application/javascript; charset=utf-8', 'sw.js'], '/manifest.webmanifest': ['application/manifest+json; charset=utf-8', 'manifest.webmanifest'], '/icon-192.png': ['image/png', 'icon-192.png'], '/icon-300.png': ['image/png', 'icon-300.png'], '/icon-512.png': ['image/png', 'icon-512.png'] };
 const server = http.createServer(async (req, res) => {
   try {
