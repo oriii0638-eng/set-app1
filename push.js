@@ -104,12 +104,14 @@ module.exports = function (db, save, send, readBody, userFor) {
   }
   function weekStats(uid, n) {
     const tr = parse('trainees/' + uid); if (!tr || !Array.isArray(tr.sessions)) return null;
-    const ws = n.d - n.dow; let cnt = 0, vol = 0;
+    const ws = n.d - n.dow; let cnt = 0, vol = 0, pvol = 0, sec = 0;
     tr.sessions.forEach(s => {
-      const dd = dayOf(s.date); if (dd < ws || dd > n.d) return; cnt++;
-      (s.exercises || []).forEach(e => (e.sets || []).forEach(x => { vol += (x.kg || 0) * (x.reps || 0); }));
+      const dd = dayOf(s.date); if (dd > n.d || dd < ws - 7) return;
+      let v = 0; (s.exercises || []).forEach(e => (e.sets || []).forEach(x => { v += (x.kg || 0) * (x.reps || 0); }));
+      if (dd < ws) { pvol += v; return; }
+      cnt++; vol += v; sec += Number(s.dur) || 0;
     });
-    return cnt ? { cnt, vol: Math.round(vol / 100) / 10, goal: Number(tr.profile && tr.profile.days) || 3 } : null;
+    return cnt ? { cnt, vol: Math.round(vol / 100) / 10, diff: pvol > 0 && vol > 0 ? Math.round((vol - pvol) / pvol * 100) : null, min: Math.round(sec / 60), goal: Number(tr.profile && tr.profile.days) || 3 } : null;
   }
   function parse(k) { try { return JSON.parse(db.docs[k].json); } catch (e) { return null; } }
   function todays(uid, d) {
@@ -130,7 +132,7 @@ module.exports = function (db, save, send, readBody, userFor) {
         rec.wlast = n.d; save();
         const w = weekStats(uid, n);
         if (w) {
-          const msg = { title: 'סט · הסיכום השבועי שלך', body: w.cnt + ' מתוך ' + w.goal + ' אימונים השבוע' + (w.vol ? ' · ' + w.vol + ' טון נפח' : '') + (w.cnt >= w.goal ? '. שבוע מושלם! 🔥' : '. כל הכבוד על ההתמדה!'), url: '/' };
+          const msg = { title: 'סט · הסיכום השבועי שלך', body: w.cnt + ' מתוך ' + w.goal + ' אימונים השבוע' + (w.min ? ' · ' + w.min + ' דקות' : '') + (w.vol ? ' · ' + w.vol + ' טון נפח' + (w.diff !== null ? ' (' + (w.diff >= 0 ? '+' : '') + w.diff + '% מהשבוע שעבר)' : '') : '') + (w.cnt >= w.goal ? '. שבוע מושלם! 🔥' : '. כל הכבוד על ההתמדה!'), url: '/', tab: 'history' };
           const keep = [];
           for (const sb of rec.subs) { const code = await sendPush(sb, msg); if (code !== 404 && code !== 410) keep.push(sb); }
           rec.subs = keep; save();
