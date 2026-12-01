@@ -955,9 +955,9 @@ async function api(req, res, url) {
     const docs = [];
     if (col === 'coaches') {
       const adm = adminUser();
-      /* ברשימת המאמנים לבחירה מוצגים רק המאמנים המאושרים (ברירת מחדל: שילי). אפשר לשנות עם COACH_SHOW=שם1,שם2.
+      /* ברשימת המאמנים לבחירה מוצגים רק המאמנים המאושרים (ברירת מחדל: שילי, שם המשתמש shayleelevy). אפשר לשנות עם COACH_SHOW=שם1,שם2.
          אם אף מאמן לא תואם לרשימה, מוצגים כולם כמו קודם, כדי שלא תישאר רשימה ריקה */
-      const SHOW = String(process.env.COACH_SHOW || 'שילי,שלי,shelly,shely,sheli,shili,shily').split(',').map(x => normName(x)).filter(Boolean);
+      const SHOW = String(process.env.COACH_SHOW || 'shayleelevy').split(',').map(x => normName(x)).filter(Boolean);
       const shown = (id, d) => { const cu = Object.values(db.users).find(x => x.id === id); let dn = d && d.name; if (!dn && d && d.json) { try { dn = JSON.parse(d.json).name; } catch (e) {} }
         return [cu && cu.name, dn].some(n => { n = normName(n); return !!n && SHOW.some(w => n === w || n.split(/[ ._-]/)[0] === w); }); };
       const all = [];
