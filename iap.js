@@ -44,8 +44,18 @@ function apply(db, u, kind, tx) {
   u.iap = u.iap || {}; u.iap[kind] = { otid: tx.originalTransactionId, exp, env: tx.environment };
   if (tx.store === 'google') { u.iap[kind].store = 'google'; u.iap[kind].gp = tx.purchaseToken; }
 }
-module.exports = function (db, save, send, userFor, readBody, rootFp, onPaid) {
+module.exports = function (db, save, send, userFor, readBody, rootFp, onPaid, onEvent) {
   db.iap = db.iap || {};
+  /* התראה למנהל: מנוי חדש (ניסיון או תשלום) ומעבר מניסיון לתשלום. כל אירוע נשלח פעם אחת לכל רכישה */
+  /* רכישות שהיו לפני שההתראות נוספו: לא שולחים עליהן "מנוי חדש" בדיעבד */
+  if (!db.iapTold) { Object.keys(db.iap).forEach(k => { const r = db.iap[k], u = Object.values(db.users).find(x => x.id === r.uid), e = u && u.iap && u.iap[r.kind] ? Number(u.iap[r.kind].exp || 0) : 0; r.told = true; if (e - Date.now() > 14 * 86400e3) r.paid = true; }); db.iapTold = 1; }
+  const isTrialTx = tx => Number(tx.offerType) === 1 || Number(tx.expiresDate || 0) - Number(tx.purchaseDate || Date.now()) < 20 * 86400e3;
+  const adminHook = (u, kind, tx, rec, isNew) => { try {
+    if (!onEvent || !rec || tx.revocationDate || Number(tx.expiresDate || 0) < Date.now()) return;
+    const trial = isTrialTx(tx);
+    if (isNew && !rec.told) { rec.told = true; if (!trial) rec.paid = true; onEvent(u, { kind, productId: tx.productId, trial, first: true, env: tx.environment, store: tx.store || 'apple' }); }
+    else if (!trial && !rec.paid) { rec.paid = true; onEvent(u, { kind, productId: tx.productId, trial: false, first: false, env: tx.environment, store: tx.store || 'apple' }); }
+  } catch (e) {} };
   /* מנוי בתשלום (לא תקופת ניסיון: יותר מ-20 יום קדימה) מזכה את מי שהזמין את המשתמש בחודש חינם */
   const paidHook = (u, kind, tx) => { try { if (onPaid && kind === 'sub' && u.refBy && !u.refRewarded && Number(tx.expiresDate || 0) - Date.now() > 20 * 86400e3 && !tx.revocationDate) onPaid(u); } catch (e) {} };
   async function gpRefresh(token) {
@@ -86,8 +96,9 @@ module.exports = function (db, save, send, userFor, readBody, rootFp, onPaid) {
         if (prev) { if ((owner.kind || kind) === 'sub') prev.subUntil = 0; else { prev.coachUntil = 0; prev.coachOk = false; } if (prev.iap) delete prev.iap[owner.kind || kind]; }
         console.log('[iap] transferred ' + tx.originalTransactionId + ' from ' + owner.uid + ' to ' + me.id);
       }
-      db.iap[tx.originalTransactionId] = { uid: me.id, kind, productId: tx.productId };
-      apply(db, me, kind, tx); paidHook(me, kind, tx); save();
+      const old = db.iap[tx.originalTransactionId], recN = db.iap[tx.originalTransactionId] = { uid: me.id, kind, productId: tx.productId };
+      if (old) { recN.told = old.told || !!owner; recN.paid = old.paid; }
+      apply(db, me, kind, tx); paidHook(me, kind, tx); adminHook(me, kind, tx, recN, !old || !old.told); save();
       send(res, 200, { ok: true, kind, until: kind === 'sub' ? me.subUntil : me.coachUntil }); return true;
     }
     if (url.pathname === '/api/iap/google-notify' && req.method === 'POST') {
@@ -102,7 +113,7 @@ module.exports = function (db, save, send, userFor, readBody, rootFp, onPaid) {
         const b = await readBody(req), n = verifyJws(b.signedPayload, rootFp), inf = n.data && n.data.signedTransactionInfo;
         if (inf) {
           const tx = verifyJws(inf, rootFp), kind = check(tx), rec = db.iap[tx.originalTransactionId], u = rec && Object.values(db.users).find(x => x.id === rec.uid);
-          if (u) { apply(db, u, kind, tx); paidHook(u, kind, tx); save(); }
+          if (u) { apply(db, u, kind, tx); paidHook(u, kind, tx); adminHook(u, kind, tx, rec, false); save(); }
         }
       } catch (e) { /* מחזירים 200 כדי ש-Apple לא תנסה שוב ושוב */ }
       send(res, 200, { ok: true }); return true;

@@ -12,6 +12,7 @@ struct TodayData: Codable {
     var goal: Int?
     var doneToday: Bool?
     var user: String?
+    var closed: Bool?
 
     static func load() -> TodayData {
         guard let s = UserDefaults(suiteName: "group.com.setapp.workout")?.string(forKey: "today"),
@@ -53,6 +54,7 @@ struct TodayWidgetView: View {
 
     var body: some View {
         Group {
+            if d.closed == true { closedView } else {
             switch family {
             case .accessoryCircular:
                 Gauge(value: Double(min(wk, goal)), in: 0...Double(goal)) {
@@ -74,9 +76,25 @@ struct TodayWidgetView: View {
             default:
                 small
             }
+            }
         }
         .environment(\.layoutDirection, .rightToLeft)
         .containerBackground(for: .widget) { SetTheme.bg }
+    }
+
+    // האפליקציה נסגרה מהכרטיסיות: לא מציגים נתונים עד שפותחים אותה שוב
+    @ViewBuilder var closedView: some View {
+        switch family {
+        case .accessoryCircular: Image(systemName: "dumbbell.fill")
+        case .accessoryRectangular: Text("סט · פתח את האפליקציה").font(.caption)
+        case .accessoryInline: Text("סט")
+        default:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("סט").font(.headline.bold()).foregroundStyle(SetTheme.accent)
+                Spacer(minLength: 0)
+                Text("פתח את סט כדי לראות את האימון שלך").font(.caption).foregroundStyle(.gray).lineLimit(3)
+            }
+        }
     }
 
     var small: some View {

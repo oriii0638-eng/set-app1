@@ -104,12 +104,14 @@ module.exports = function (db, save, send, readBody, userFor) {
   }
   function weekStats(uid, n) {
     const tr = parse('trainees/' + uid); if (!tr || !Array.isArray(tr.sessions)) return null;
-    const ws = n.d - n.dow; let cnt = 0, vol = 0;
+    const ws = n.d - n.dow; let cnt = 0, vol = 0, pvol = 0, sec = 0;
     tr.sessions.forEach(s => {
-      const dd = dayOf(s.date); if (dd < ws || dd > n.d) return; cnt++;
-      (s.exercises || []).forEach(e => (e.sets || []).forEach(x => { vol += (x.kg || 0) * (x.reps || 0); }));
+      const dd = dayOf(s.date); if (dd > n.d || dd < ws - 7) return;
+      let v = 0; (s.exercises || []).forEach(e => (e.sets || []).forEach(x => { v += (x.kg || 0) * (x.reps || 0); }));
+      if (dd < ws) { pvol += v; return; }
+      cnt++; vol += v; sec += Number(s.dur) || 0;
     });
-    return cnt ? { cnt, vol: Math.round(vol / 100) / 10, goal: Number(tr.profile && tr.profile.days) || 3 } : null;
+    return cnt ? { cnt, vol: Math.round(vol / 100) / 10, diff: pvol > 0 && vol > 0 ? Math.round((vol - pvol) / pvol * 100) : null, min: Math.round(sec / 60), goal: Number(tr.profile && tr.profile.days) || 3 } : null;
   }
   function parse(k) { try { return JSON.parse(db.docs[k].json); } catch (e) { return null; } }
   function todays(uid, d) {
@@ -130,7 +132,7 @@ module.exports = function (db, save, send, readBody, userFor) {
         rec.wlast = n.d; save();
         const w = weekStats(uid, n);
         if (w) {
-          const msg = { title: 'סט · הסיכום השבועי שלך', body: w.cnt + ' מתוך ' + w.goal + ' אימונים השבוע' + (w.vol ? ' · ' + w.vol + ' טון נפח' : '') + (w.cnt >= w.goal ? '. שבוע מושלם! 🔥' : '. כל הכבוד על ההתמדה!'), url: '/' };
+          const msg = { title: 'סט · הסיכום השבועי שלך', body: w.cnt + ' מתוך ' + w.goal + ' אימונים השבוע' + (w.min ? ' · ' + w.min + ' דקות' : '') + (w.vol ? ' · ' + w.vol + ' טון נפח' + (w.diff !== null ? ' (' + (w.diff >= 0 ? '+' : '') + w.diff + '% מהשבוע שעבר)' : '') : '') + (w.cnt >= w.goal ? '. שבוע מושלם! 🔥' : '. כל הכבוד על ההתמדה!'), url: '/', tab: 'history' };
           const keep = [];
           for (const sb of rec.subs) { const code = await sendPush(sb, msg); if (code !== 404 && code !== 410) keep.push(sb); }
           rec.subs = keep; save();
@@ -156,6 +158,47 @@ module.exports = function (db, save, send, readBody, userFor) {
   }
   setInterval(() => { tick().catch(() => {}); }, 5 * 60 * 1000);
   setTimeout(() => { tick().catch(() => {}); }, 20000);
+
+  /* ---------- האימון במסך הנעילה (Live Activity) ----------
+     האפליקציה שולחת דופק כל דקה כשהיא פתוחה באימון. אם עברו 20 דקות בלי דופק (למשל סגרו את האפליקציה מהכרטיסיות),
+     השרת שולח ל-Apple בקשה לסגור את האימון ממסך הנעילה */
+  db.live = db.live || {};
+  const LIVE_IDLE = 20 * 60e3;
+  function liveEndSend(host, token, st) {
+    return new Promise(resolve => {
+      let c; try { c = http2.connect('https://' + host); } catch (e) { return resolve({ code: 0 }); }
+      c.on('error', () => resolve({ code: 0 }));
+      const now = Math.floor(Date.now() / 1000);
+      const body = JSON.stringify({ aps: { timestamp: now, event: 'end', 'dismissal-date': now, 'content-state': st } });
+      let req; try {
+        req = c.request({ ':method': 'POST', ':path': '/3/device/' + token, authorization: 'bearer ' + apnsToken(), 'apns-topic': APNS.topic + '.push-type.liveactivity', 'apns-push-type': 'liveactivity', 'apns-priority': '10', 'content-type': 'application/json' });
+      } catch (e) { c.close(); return resolve({ code: 0 }); }
+      let code = 0, data = '';
+      req.setTimeout(15000, () => { req.close(); });
+      req.on('response', h => { code = h[':status']; });
+      req.on('data', d => { data += d; });
+      req.on('end', () => { c.close(); let reason = ''; try { reason = JSON.parse(data).reason || ''; } catch (e) {} resolve({ code, reason }); });
+      req.on('error', () => { c.close(); resolve({ code: 0 }); });
+      req.end(body);
+    });
+  }
+  function liveState(c) {
+    c = c || {}; const s = k => String(c[k] == null ? '' : c[k]).slice(0, 80);
+    return { name: s('name'), ex: s('ex'), set: s('set'), load: s('load'), mode: 'pause', restEnd: 0, start: Number(c.start) || Math.floor(Date.now() / 1000), done: s('done') };
+  }
+  async function liveTick() {
+    if (!APNS.on) return;
+    for (const uid of Object.keys(db.live)) {
+      const L = db.live[uid];
+      if (Date.now() - L.t < LIVE_IDLE) continue;
+      delete db.live[uid]; save();
+      if (!L.token) continue;
+      let r = await liveEndSend(L.dev ? 'api.sandbox.push.apple.com' : 'api.push.apple.com', L.token, liveState(L.c));
+      if (r.code === 400 && r.reason === 'BadDeviceToken') r = await liveEndSend(L.dev ? 'api.push.apple.com' : 'api.sandbox.push.apple.com', L.token, liveState(L.c));
+      console.log('[live] ended idle activity ' + uid + ' -> ' + r.code + (r.reason ? ' ' + r.reason : ''));
+    }
+  }
+  setInterval(() => { liveTick().catch(() => {}); }, 60e3);
 
   async function handle(req, res, url) {
     if (!url.pathname.startsWith('/api/push')) return false;
@@ -186,6 +229,17 @@ module.exports = function (db, save, send, readBody, userFor) {
       if (r && b.hour >= 6 && b.hour <= 22 && !(b.auto && r.custom)) { r.hour = Math.floor(b.hour); if (!b.auto) r.custom = true; save(); }
       send(res, 200, { ok: true, hour: r && r.hour != null ? r.hour : null }); return true;
     }
+    if (req.method === 'POST' && url.pathname === '/api/push/live/beat') {
+      const b = await readBody(req), L = db.live[me.id] || {};
+      const id = String(b.id || '').slice(0, 40);
+      if (L.id !== id) { delete L.token; }
+      L.id = id; L.t = Date.now();
+      if (/^[0-9a-f]{20,400}$/.test(String(b.token || ''))) L.token = String(b.token);
+      if (b.c && typeof b.c === 'object') L.c = b.c;
+      const sub = (db.push[me.id] && db.push[me.id].subs || []).find(x => x.apns); if (sub) L.dev = !!sub.dev;
+      db.live[me.id] = L; send(res, 200, { ok: true }); return true;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/push/live/end') { delete db.live[me.id]; send(res, 200, { ok: true }); return true; }
     if (req.method === 'POST' && url.pathname === '/api/push/off') { delete db.push[me.id]; save(); send(res, 200, { ok: true }); return true; }
     if (req.method === 'POST' && url.pathname === '/api/push/test') {
       const r = db.push[me.id]; let ok = 0;

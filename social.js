@@ -2,7 +2,7 @@
 // חברים ותחרויות: דירוג כללי (אופציונלי), דירוג חברים, בקשות חברות, חסימה ודיווח.
 module.exports = function (db, save, send, readBody, userFor, normName, notify) {
   notify = notify || (() => 0);
-  db.social = db.social || {}; db.comps = db.comps || {}; db.edges = db.edges || {}; db.blocks = db.blocks || {}; db.reports = db.reports || [];
+  db.social = db.social || {}; db.comps = db.comps || {}; db.edges = db.edges || {}; db.blocks = db.blocks || {}; db.reports = db.reports || []; db.gch = db.gch || {};
   const byId = id => Object.values(db.users).find(u => u.id === id);
   const key = (a, b) => [a, b].sort().join(':');
   const int = (v, mx) => Math.max(0, Math.min(mx || 9999, Math.round(Number(v) || 0)));
@@ -71,9 +71,18 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
       if (c.kind === 'lift') v = Math.max(v, kg); else if (c.kind === 'reps') v = Math.max(v, r); else v += kg * r; }); }));
     return Math.round(v * 10) / 10;
   }
+  /* אתגר פתוח של מאמנת: כל משתמש רואה אותו בלשונית התחרות ויכול להצטרף בלחיצה. רק מי שמופיע ב-CHALLENGE_USERS יכול ליצור */
+  const CHAL = String(process.env.CHALLENGE_USERS || 'shayleelevy').split(',').concat(process.env.ADMIN_NAME || '').map(x => normName(x)).filter(Boolean);
+  const CHAL_LABEL = process.env.CHALLENGE_LABEL || 'האתגר של שילי';
+  const canChal = u => !!u && CHAL.includes(u.name);
   function compOut(c, me) {
     const mine = c.owner === me.id, member = c.members.includes(me.id);
-    const rows = rank(c.members.filter(id => byId(id)).map(id => ({ id, name: byId(id).name, value: compVal(c, id) })));
+    let rows = rank(c.members.filter(id => byId(id)).map(id => ({ id, name: c.pub ? nick(byId(id)) : byId(id).name, value: compVal(c, id) })));
+    if (c.pub) {
+      const total = rows.length; rows = rows.filter(x => x.rank <= 10 || x.id === me.id).slice(0, 12);
+      return { id: c.id, pub: true, label: CHAL_LABEL, title: c.title, kind: c.kind, kindName: KINDS[c.kind], ex: c.ex || '', start: c.start, end: c.end, owner: '', mine, status: member ? 'member' : 'open', total,
+        rows: rows.map(x => Object.assign({ rank: x.rank, name: x.name, value: x.value, me: x.id === me.id }, look(x.id))), invited: [] };
+    }
     return { id: c.id, title: c.title, kind: c.kind, kindName: KINDS[c.kind], ex: c.ex || '', start: c.start, end: c.end, owner: (byId(c.owner) || {}).name || '', mine, status: member ? 'member' : 'invited',
       rows: rows.map(x => Object.assign({ rank: x.rank, name: x.name, value: x.value, me: x.id === me.id }, look(x.id))), invited: c.invited.filter(id => byId(id)).map(id => byId(id).name) };
   }
@@ -119,11 +128,33 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
         send(res, 200, out); return true;
       }
       if (req.method === 'GET' && p === '/api/social/comps') {
-        const L = Object.values(db.comps).filter(c => (c.members.includes(me.id) || c.invited.includes(me.id)) && c.end > Date.now() - 14 * 864e5).sort((a, b) => b.created - a.created).map(c => compOut(c, me));
-        send(res, 200, { list: L }); return true;
+        const L = Object.values(db.comps).filter(c => c.pub ? c.end > Date.now() - 3 * 864e5 : (c.members.includes(me.id) || c.invited.includes(me.id)) && c.end > Date.now() - 14 * 864e5).sort((a, b) => b.created - a.created).map(c => compOut(c, me));
+        send(res, 200, { list: L, canChal: canChal(me) }); return true;
+      }
+      /* אתגרי וי של שילי: אתגר הרגל שכולם רואים במסך האתגרים ומצטרפים אליו בלחיצה */
+      const gchLive = g => !g.end || g.end > Date.now();
+      if (req.method === 'GET' && p === '/api/social/gch') {
+        const L = Object.values(db.gch).filter(gchLive).sort((a, z) => z.created - a.created).map(g => ({ id: g.id, t: g.t, days: g.days, start: g.start, end: g.end }));
+        send(res, 200, { list: L, label: CHAL_LABEL, can: canChal(me) }); return true;
       }
       if (req.method !== 'POST') { send(res, 405, { error: 'x' }); return true; }
       const b = await readBody(req);
+      if (p === '/api/social/gch/create') {
+        if (!canChal(me)) { send(res, 403, { error: 'אין הרשאה ליצור אתגר' }); return true; }
+        const t = String(b.t || '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (t.length < 2) { send(res, 400, { error: 'כתבי מה האתגר' }); return true; }
+        if (Object.values(db.gch).filter(gchLive).length >= 10) { send(res, 400, { error: 'אפשר עד 10 אתגרים פעילים' }); return true; }
+        const days = [0, 1, 7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, id = require('crypto').randomBytes(6).toString('hex');
+        /* אתגר של יום נגמר בחצות לפי שעון ישראל, השאר אחרי מספר הימים */
+        let end = 0;
+        if (days) { const now = Date.now(), il0 = new Date(new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })), midnight = new Date(il0); midnight.setHours(24, 0, 0, 0); end = now - (now % 1000) + (midnight - il0) + (days - 1) * 864e5; }
+        db.gch[id] = { id, t, days, start: Date.now(), end, owner: me.id, created: Date.now() };
+        save(); send(res, 200, { ok: true, id }); return true;
+      }
+      if (p === '/api/social/gch/del') {
+        if (!canChal(me)) { send(res, 403, { error: 'אין הרשאה' }); return true; }
+        delete db.gch[String(b.id || '')]; save(); send(res, 200, { ok: true }); return true;
+      }
       if (p === '/api/social/me') {
         const s = db.social[me.id] = db.social[me.id] || {};
         if (b.join && !s.join && b.consent !== true) { send(res, 400, { error: 'נדרש אישור השתתפות והצגת שם' }); return true; }
@@ -168,10 +199,18 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
       if (p === '/api/social/comp/create') {
         const kind = KINDS[b.kind] ? b.kind : 'lift', ex = String(b.ex || '').slice(0, 60).trim();
         if (kind !== 'workouts' && !ex) { send(res, 400, { error: 'בחר תרגיל לתחרות' }); return true; }
+        if (b.pub) {
+          if (!canChal(me)) { send(res, 403, { error: 'אין הרשאה ליצור אתגר' }); return true; }
+          if (Object.values(db.comps).filter(c => c.pub && c.end > Date.now()).length >= 3) { send(res, 400, { error: 'אפשר עד 3 אתגרים פעילים במקביל' }); return true; }
+          const pd = [1, 7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, pid = require('crypto').randomBytes(6).toString('hex');
+          const pt = String(b.title || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40) || (kind === 'workouts' ? 'מי מתאמן הכי הרבה' : ex);
+          db.comps[pid] = { id: pid, pub: true, owner: me.id, title: pt, kind, ex: kind === 'workouts' ? '' : ex, start: Date.now(), end: Date.now() + pd * 864e5, members: [], invited: [], created: Date.now() };
+          save(); send(res, 200, { ok: true, id: pid }); return true;
+        }
         const fr = friendsOf(me.id), uids = (Array.isArray(b.uids) ? b.uids : []).map(String).filter(id => fr.includes(id)).slice(0, 50);
         if (!uids.length) { send(res, 400, { error: 'בחר לפחות חבר אחד להזמין' }); return true; }
         if (Object.values(db.comps).filter(c => c.owner === me.id && c.end > Date.now()).length >= 10) { send(res, 400, { error: 'אפשר עד 10 תחרויות פעילות' }); return true; }
-        const days = [7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, id = require('crypto').randomBytes(6).toString('hex');
+        const days = [1, 7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, id = require('crypto').randomBytes(6).toString('hex');
         const title = String(b.title || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40) || (kind === 'workouts' ? 'מי מתאמן הכי הרבה' : ex);
         db.comps[id] = { id, owner: me.id, title, kind, ex: kind === 'workouts' ? '' : ex, start: Date.now(), end: Date.now() + days * 864e5, members: [me.id], invited: uids, created: Date.now() };
         uids.forEach(u => notify(u, { kind: 'comp', title: 'הוזמנת לתחרות 🏆', body: me.name + ' מזמין אותך: ' + title, url: '/', tab: 'social' }));
@@ -179,7 +218,12 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
       }
       if (p.startsWith('/api/social/comp/')) {
         const c = db.comps[String(b.id || '')];
-        if (!c || !(c.members.includes(me.id) || c.invited.includes(me.id))) { send(res, 404, { error: 'התחרות לא נמצאה' }); return true; }
+        if (!c || !(c.pub || c.members.includes(me.id) || c.invited.includes(me.id))) { send(res, 404, { error: 'התחרות לא נמצאה' }); return true; }
+        if (p === '/api/social/comp/join') {
+          if (!c.pub || c.end < Date.now()) { send(res, 400, { error: 'האתגר לא פתוח להצטרפות' }); return true; }
+          if (!c.members.includes(me.id)) c.members.push(me.id);
+          save(); send(res, 200, { ok: true }); return true;
+        }
         if (p === '/api/social/comp/respond') {
           if (!c.invited.includes(me.id)) { send(res, 400, { error: 'x' }); return true; }
           c.invited = c.invited.filter(x => x !== me.id); if (b.accept && !c.members.includes(me.id)) c.members.push(me.id);
@@ -191,7 +235,7 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
           save(); send(res, 200, { ok: true }); return true;
         }
         if (p === '/api/social/comp/leave') {
-          if (c.owner === me.id) delete db.comps[c.id]; else c.members = c.members.filter(x => x !== me.id);
+          if (c.owner === me.id || (c.pub && canChal(me))) delete db.comps[c.id]; else c.members = c.members.filter(x => x !== me.id);
           save(); send(res, 200, { ok: true }); return true;
         }
       }
