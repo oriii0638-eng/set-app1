@@ -2,7 +2,7 @@
 // חברים ותחרויות: דירוג כללי (אופציונלי), דירוג חברים, בקשות חברות, חסימה ודיווח.
 module.exports = function (db, save, send, readBody, userFor, normName, notify) {
   notify = notify || (() => 0);
-  db.social = db.social || {}; db.comps = db.comps || {}; db.edges = db.edges || {}; db.blocks = db.blocks || {}; db.reports = db.reports || [];
+  db.social = db.social || {}; db.comps = db.comps || {}; db.edges = db.edges || {}; db.blocks = db.blocks || {}; db.reports = db.reports || []; db.gch = db.gch || {};
   const byId = id => Object.values(db.users).find(u => u.id === id);
   const key = (a, b) => [a, b].sort().join(':');
   const int = (v, mx) => Math.max(0, Math.min(mx || 9999, Math.round(Number(v) || 0)));
@@ -131,8 +131,30 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
         const L = Object.values(db.comps).filter(c => c.pub ? c.end > Date.now() - 3 * 864e5 : (c.members.includes(me.id) || c.invited.includes(me.id)) && c.end > Date.now() - 14 * 864e5).sort((a, b) => b.created - a.created).map(c => compOut(c, me));
         send(res, 200, { list: L, canChal: canChal(me) }); return true;
       }
+      /* אתגרי וי של שילי: אתגר הרגל שכולם רואים במסך האתגרים ומצטרפים אליו בלחיצה */
+      const gchLive = g => !g.end || g.end > Date.now();
+      if (req.method === 'GET' && p === '/api/social/gch') {
+        const L = Object.values(db.gch).filter(gchLive).sort((a, z) => z.created - a.created).map(g => ({ id: g.id, t: g.t, days: g.days, start: g.start, end: g.end }));
+        send(res, 200, { list: L, label: CHAL_LABEL, can: canChal(me) }); return true;
+      }
       if (req.method !== 'POST') { send(res, 405, { error: 'x' }); return true; }
       const b = await readBody(req);
+      if (p === '/api/social/gch/create') {
+        if (!canChal(me)) { send(res, 403, { error: 'אין הרשאה ליצור אתגר' }); return true; }
+        const t = String(b.t || '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (t.length < 2) { send(res, 400, { error: 'כתבי מה האתגר' }); return true; }
+        if (Object.values(db.gch).filter(gchLive).length >= 10) { send(res, 400, { error: 'אפשר עד 10 אתגרים פעילים' }); return true; }
+        const days = [0, 1, 7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, id = require('crypto').randomBytes(6).toString('hex');
+        /* אתגר של יום נגמר בחצות לפי שעון ישראל, השאר אחרי מספר הימים */
+        let end = 0;
+        if (days) { const now = Date.now(), il0 = new Date(new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })), midnight = new Date(il0); midnight.setHours(24, 0, 0, 0); end = now - (now % 1000) + (midnight - il0) + (days - 1) * 864e5; }
+        db.gch[id] = { id, t, days, start: Date.now(), end, owner: me.id, created: Date.now() };
+        save(); send(res, 200, { ok: true, id }); return true;
+      }
+      if (p === '/api/social/gch/del') {
+        if (!canChal(me)) { send(res, 403, { error: 'אין הרשאה' }); return true; }
+        delete db.gch[String(b.id || '')]; save(); send(res, 200, { ok: true }); return true;
+      }
       if (p === '/api/social/me') {
         const s = db.social[me.id] = db.social[me.id] || {};
         if (b.join && !s.join && b.consent !== true) { send(res, 400, { error: 'נדרש אישור השתתפות והצגת שם' }); return true; }
