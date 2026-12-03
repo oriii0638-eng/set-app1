@@ -180,7 +180,7 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
         if (b.pub) {
           if (!canChal(me)) { send(res, 403, { error: 'אין הרשאה ליצור אתגר' }); return true; }
           if (Object.values(db.comps).filter(c => c.pub && c.end > Date.now()).length >= 3) { send(res, 400, { error: 'אפשר עד 3 אתגרים פעילים במקביל' }); return true; }
-          const pd = [7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, pid = require('crypto').randomBytes(6).toString('hex');
+          const pd = [1, 7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, pid = require('crypto').randomBytes(6).toString('hex');
           const pt = String(b.title || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40) || (kind === 'workouts' ? 'מי מתאמן הכי הרבה' : ex);
           db.comps[pid] = { id: pid, pub: true, owner: me.id, title: pt, kind, ex: kind === 'workouts' ? '' : ex, start: Date.now(), end: Date.now() + pd * 864e5, members: [], invited: [], created: Date.now() };
           save(); send(res, 200, { ok: true, id: pid }); return true;
@@ -188,7 +188,7 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
         const fr = friendsOf(me.id), uids = (Array.isArray(b.uids) ? b.uids : []).map(String).filter(id => fr.includes(id)).slice(0, 50);
         if (!uids.length) { send(res, 400, { error: 'בחר לפחות חבר אחד להזמין' }); return true; }
         if (Object.values(db.comps).filter(c => c.owner === me.id && c.end > Date.now()).length >= 10) { send(res, 400, { error: 'אפשר עד 10 תחרויות פעילות' }); return true; }
-        const days = [7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, id = require('crypto').randomBytes(6).toString('hex');
+        const days = [1, 7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, id = require('crypto').randomBytes(6).toString('hex');
         const title = String(b.title || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40) || (kind === 'workouts' ? 'מי מתאמן הכי הרבה' : ex);
         db.comps[id] = { id, owner: me.id, title, kind, ex: kind === 'workouts' ? '' : ex, start: Date.now(), end: Date.now() + days * 864e5, members: [me.id], invited: uids, created: Date.now() };
         uids.forEach(u => notify(u, { kind: 'comp', title: 'הוזמנת לתחרות 🏆', body: me.name + ' מזמין אותך: ' + title, url: '/', tab: 'social' }));
