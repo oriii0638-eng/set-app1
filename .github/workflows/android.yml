@@ -32,18 +32,19 @@ jobs:
       VCODE: ${{ github.run_number }}
       VNAME: ${{ github.event.inputs.version_name || '1.0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      - name: Android SDK
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
 
       - name: התקנת חבילות
         run: npm install --no-audit --no-fund
@@ -87,13 +88,13 @@ jobs:
           rm -f "$RUNNER_TEMP/upload.jks"
           echo "### ✓ גרסה $VNAME (versionCode $VCODE) מוכנה" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Set-android-aab
           path: ios-app/out/*.aab
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: hashFiles('ios-app/out/*.apk') != ''
         with:
           name: Set-android-apk
