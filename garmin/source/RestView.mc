@@ -67,7 +67,6 @@ class RestView extends WatchUi.View {
         H.center(dc, h * 0.28, Graphics.FONT_SMALL, "REST", Graphics.COLOR_LT_GRAY);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, h * 0.48, Graphics.FONT_NUMBER_HOT, (l / 60).toString() + ":" + (l % 60).format("%02d"), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        var e = S.curEx();
         H.center(dc, h * 0.66, Graphics.FONT_XTINY, "Next: set " + (S.si + 1), Graphics.COLOR_LT_GRAY);
         H.wrap(dc, h * 0.76, h * 0.12, Graphics.FONT_XTINY, S.exName(S.ei), Graphics.COLOR_WHITE);
     }

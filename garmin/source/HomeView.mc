@@ -7,7 +7,7 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 class HomeView extends WatchUi.View {
-    var mode = "load";    // load | pair | plan | msg
+    var mode = :load;    // :load | :pair | :plan | :msg
     var msg = "";
     var code = "";
     var pid = null;
@@ -18,7 +18,7 @@ class HomeView extends WatchUi.View {
     }
 
     function onShow() {
-        if (mode == "load" || mode == "msg") { refresh(); }
+        if (mode == :load || mode == :msg) { refresh(); }
     }
 
     function onHide() {
@@ -26,7 +26,7 @@ class HomeView extends WatchUi.View {
     }
 
     function refresh() {
-        mode = "load";
+        mode = :load;
         WatchUi.requestUpdate();
         if (Application.Storage.getValue("pending") != null) {
             // אימון שלא נשלח בפעם הקודמת: שולחים קודם
@@ -43,7 +43,7 @@ class HomeView extends WatchUi.View {
 
     // ---------- צימוד ----------
     function startPair() {
-        mode = "load";
+        mode = :load;
         S.req(Communications.HTTP_REQUEST_METHOD_POST, "/api/watch/pair/start", {}, method(:onPairStart));
     }
 
@@ -51,7 +51,7 @@ class HomeView extends WatchUi.View {
         if (c == 200 && data != null && data["code"] != null) {
             code = data["code"];
             pid = data["pid"];
-            mode = "pair";
+            mode = :pair;
             stopPoll();
             poll = new Timer.Timer();
             poll.start(method(:pollPair), 3000, true);
@@ -82,7 +82,7 @@ class HomeView extends WatchUi.View {
 
     // ---------- אימון היום ----------
     function loadToday() {
-        mode = "load";
+        mode = :load;
         WatchUi.requestUpdate();
         S.req(Communications.HTTP_REQUEST_METHOD_GET, "/api/watch/today?lang=en", null, method(:onToday));
     }
@@ -94,15 +94,15 @@ class HomeView extends WatchUi.View {
             return;
         }
         if (c == 402) {
-            mode = "msg";
+            mode = :msg;
             msg = "Active Set subscription needed (phone app)";
         } else if (c == 200 && data != null) {
             if (data["none"] == true || data["ex"] == null || data["ex"].size() == 0) {
-                mode = "msg";
+                mode = :msg;
                 msg = "No workout planned. Open Set on your phone once";
             } else {
                 S.plan = data;
-                mode = "plan";
+                mode = :plan;
             }
         } else {
             showErr(c);
@@ -111,7 +111,7 @@ class HomeView extends WatchUi.View {
     }
 
     function showErr(c) {
-        mode = "msg";
+        mode = :msg;
         if (c == Communications.BLE_CONNECTION_UNAVAILABLE || c == -104) {
             msg = "No phone connection. Open Garmin Connect on your phone";
         } else {
@@ -124,14 +124,14 @@ class HomeView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
         H.center(dc, h * 0.16, Graphics.FONT_SMALL, "SET", Graphics.COLOR_WHITE);
-        if (mode == "load") {
+        if (mode == :load) {
             H.center(dc, h / 2, Graphics.FONT_MEDIUM, "Loading...", Graphics.COLOR_LT_GRAY);
-        } else if (mode == "pair") {
-            H.wrap(dc, h * 0.32, h * 0.16, Graphics.FONT_XTINY, "In the Set phone app: More > Watch. Enter this code", Graphics.COLOR_LT_GRAY);
+        } else if (mode == :pair) {
+            H.wrap(dc, h * 0.33, h * 0.18, Graphics.FONT_XTINY, "Phone: Set > More > Watch", Graphics.COLOR_LT_GRAY);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(w / 2, h * 0.55, Graphics.FONT_NUMBER_MEDIUM, code, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             H.center(dc, h * 0.78, Graphics.FONT_XTINY, "Waiting...", Graphics.COLOR_DK_GRAY);
-        } else if (mode == "plan") {
+        } else if (mode == :plan) {
             var p = S.plan;
             var when = (p["whenEn"] != null) ? p["whenEn"] : "";
             H.center(dc, h * 0.30, Graphics.FONT_XTINY, when, Graphics.COLOR_ORANGE);
@@ -155,11 +155,11 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() {
-        if (view.mode == "plan") {
+        if (view.mode == :plan) {
             Workout.begin();
             var wv = new WorkoutView();
             WatchUi.switchToView(wv, new WorkoutDelegate(wv), WatchUi.SLIDE_LEFT);
-        } else if (view.mode == "msg") {
+        } else if (view.mode == :msg) {
             view.refresh();
         }
         return true;
