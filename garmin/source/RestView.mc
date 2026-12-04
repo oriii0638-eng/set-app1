@@ -64,11 +64,15 @@ class RestView extends WatchUi.View {
             if (endDeg < 0) { endDeg += 360; }
             dc.drawArc(w / 2, h / 2, w / 2 - w * 0.05, Graphics.ARC_CLOCKWISE, 90, endDeg);
         }
-        H.center(dc, h * 0.28, Graphics.FONT_SMALL, "REST", Graphics.COLOR_LT_GRAY);
+        H.center(dc, h * 0.27, Graphics.FONT_SMALL, H.tr("מנוחה", "REST"), Graphics.COLOR_LT_GRAY);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, h * 0.48, Graphics.FONT_NUMBER_HOT, (l / 60).toString() + ":" + (l % 60).format("%02d"), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        H.center(dc, h * 0.66, Graphics.FONT_XTINY, "Next: set " + (S.si + 1), Graphics.COLOR_LT_GRAY);
-        H.wrap(dc, h * 0.76, h * 0.12, Graphics.FONT_XTINY, S.exName(S.ei), Graphics.COLOR_WHITE);
+        // מה הבא: הסט הבא באותו תרגיל, או תרגיל חדש
+        var nsets = S.setsOf(S.curEx()).size(); if (nsets < 1) { nsets = 1; }
+        var nextLbl = (S.si == 0) ? H.tr("התרגיל הבא", "NEXT EXERCISE") : H.tr("הבא: סט " + (S.si + 1) + " מתוך " + nsets, "NEXT: SET " + (S.si + 1) + " OF " + nsets);
+        H.center(dc, h * 0.63, Graphics.FONT_XTINY, nextLbl, S.si == 0 ? Graphics.COLOR_ORANGE : Graphics.COLOR_LT_GRAY);
+        H.wrap(dc, h * 0.71, h * 0.09, Graphics.FONT_XTINY, S.exName(S.ei), Graphics.COLOR_WHITE);
+        H.center(dc, h * 0.79, Graphics.FONT_XTINY, S.targetText(), Graphics.COLOR_LT_GRAY);
     }
 }
 
@@ -103,15 +107,21 @@ class RestDelegate extends WatchUi.BehaviorDelegate {
 
 // סוף האימון: שומרים ב-Garmin Connect ושולחים לאפליקציית סט
 class DoneView extends WatchUi.View {
-    var status = "Saving...";
+    var st = :saving;   // :saving | :nosets | :sending | :saved | :unpaired | :offline
     var sent = false;
     var body = null;
+    var dur = 0, hrAvg = 0, kcal = 0;
 
     function initialize() {
         View.initialize();
         body = Workout.finish(true);
+        if (body != null) {
+            dur = body["dur"];
+            hrAvg = body["hr"];
+            kcal = body["kcal"];
+        }
         if (body == null) {
-            status = "No sets done. Nothing saved";
+            st = :nosets;
             sent = true;
         } else {
             send();
@@ -119,36 +129,59 @@ class DoneView extends WatchUi.View {
     }
 
     function send() {
-        status = "Sending to Set...";
+        st = :sending;
         S.req(Communications.HTTP_REQUEST_METHOD_POST, "/api/watch/finish", body, method(:onSent));
     }
 
     function onSent(c, data) {
         if (c == 200) {
             Application.Storage.deleteValue("pending");
-            status = "Saved to Set";
+            st = :saved;
             sent = true;
             S.vibrate();
         } else if (c == 401) {
-            status = "Watch not paired. Will send after pairing";
+            st = :unpaired;
         } else {
-            status = "No connection. Will send next time";
+            st = :offline;
         }
         WatchUi.requestUpdate();
+    }
+
+    function statusText() {
+        if (st == :nosets) { return H.tr("לא סומנו סטים, לא נשמר", "No sets done. Nothing saved"); }
+        if (st == :sending) { return H.tr("שולח לסט...", "Sending to Set..."); }
+        if (st == :saved) { return H.tr("נשמר באפליקציית סט", "Saved to Set"); }
+        if (st == :unpaired) { return H.tr("השעון לא מחובר. יישלח אחרי חיבור", "Watch not paired. Will send after pairing"); }
+        if (st == :offline) { return H.tr("אין חיבור. יישלח בפעם הבאה", "No connection. Will send next time"); }
+        return H.tr("שומר...", "Saving...");
     }
 
     function onUpdate(dc) {
         var h = dc.getHeight();
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
-        H.center(dc, h * 0.25, Graphics.FONT_MEDIUM, "Great job!", Graphics.COLOR_WHITE);
-        var sets = 0;
+        H.center(dc, h * 0.19, Graphics.FONT_MEDIUM, H.tr("כל הכבוד!", "Great job!"), Graphics.COLOR_WHITE);
+        var sets = 0, vol = 0.0, exs = 0;
         if (S.done != null) {
-            for (var i = 0; i < S.done.size(); i++) { sets += S.done[i].size(); }
+            for (var i = 0; i < S.done.size(); i++) {
+                if (S.done[i].size() > 0) { exs++; }
+                for (var j = 0; j < S.done[i].size(); j++) {
+                    sets++;
+                    vol += S.done[i][j]["kg"] * S.done[i][j]["reps"];
+                }
+            }
         }
-        H.center(dc, h * 0.42, Graphics.FONT_SMALL, sets.toString() + (sets == 1 ? " set" : " sets"), Graphics.COLOR_LT_GRAY);
-        H.wrap(dc, h * 0.60, h * 0.2, Graphics.FONT_XTINY, status, Graphics.COLOR_ORANGE);
-        H.center(dc, h * 0.82, Graphics.FONT_XTINY, "START", Graphics.COLOR_DK_GRAY);
+        var mins = (dur / 60).toNumber();
+        var l1 = exs.toString() + H.tr(exs == 1 ? " תרגיל" : " תרגילים", exs == 1 ? " exercise" : " exercises") + H.sep() + sets.toString() + H.tr(sets == 1 ? " סט" : " סטים", sets == 1 ? " set" : " sets");
+        var l2 = mins.toString() + H.tr(" דקות", " min") + (vol > 0 ? H.sep() + vol.toNumber().toString() + H.tr(" ק״ג נפח", " kg volume") : "");
+        H.center(dc, h * 0.32, Graphics.FONT_SMALL, l1, Graphics.COLOR_LT_GRAY);
+        H.center(dc, h * 0.42, Graphics.FONT_XTINY, l2, Graphics.COLOR_LT_GRAY);
+        if (hrAvg > 0 || kcal > 0) {
+            var l3 = (hrAvg > 0 ? H.tr("דופק ממוצע " + hrAvg, "Avg HR " + hrAvg) : "") + (hrAvg > 0 && kcal > 0 ? H.sep() : "") + (kcal > 0 ? kcal.toString() + H.tr(" קלוריות", " kcal") : "");
+            H.center(dc, h * 0.51, Graphics.FONT_XTINY, l3, Graphics.COLOR_DK_GRAY);
+        }
+        H.wrap(dc, h * 0.64, h * 0.14, Graphics.FONT_XTINY, statusText(), st == :saved ? Graphics.COLOR_GREEN : Graphics.COLOR_ORANGE);
+        H.pill(dc, h * 0.8, 0.42, H.tr("START לסיום", "START"));
     }
 }
 

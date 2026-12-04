@@ -1,4 +1,5 @@
-// מסך הבית: צימוד בקוד (בפעם הראשונה), ואז אימון היום עם כפתור התחלה
+// מסך הבית: צימוד בקוד (בפעם הראשונה), ואז אימון היום עם כפתור התחלה.
+// תפריט (החזקת UP או MENU): רענון, שפה (עברית/English), ניתוק מהטלפון
 import Toybox.Application;
 import Toybox.Communications;
 import Toybox.Graphics;
@@ -7,8 +8,9 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 class HomeView extends WatchUi.View {
-    var mode = :load;    // :load | :pair | :plan | :msg
-    var msg = "";
+    var mode = :load;    // :load | :pair | :plan | :msg  (סימבולים: השוואת מחרוזות ב-Monkey C לא אמינה)
+    var msgKey = :net;   // :pay | :none | :ble | :net
+    var errC = 0;
     var code = "";
     var pid = null;
     var poll = null;
@@ -49,7 +51,7 @@ class HomeView extends WatchUi.View {
 
     function onPairStart(c, data) {
         if (c == 200 && data != null && data["code"] != null) {
-            code = data["code"];
+            code = data["code"].toString();
             pid = data["pid"];
             mode = :pair;
             stopPoll();
@@ -95,11 +97,11 @@ class HomeView extends WatchUi.View {
         }
         if (c == 402) {
             mode = :msg;
-            msg = "Active Set subscription needed (phone app)";
+            msgKey = :pay;
         } else if (c == 200 && data != null) {
             if (data["none"] == true || data["ex"] == null || data["ex"].size() == 0) {
                 mode = :msg;
-                msg = "No workout planned. Open Set on your phone once";
+                msgKey = :none;
             } else {
                 S.plan = data;
                 mode = :plan;
@@ -112,36 +114,37 @@ class HomeView extends WatchUi.View {
 
     function showErr(c) {
         mode = :msg;
-        if (c == Communications.BLE_CONNECTION_UNAVAILABLE || c == -104) {
-            msg = "No phone connection. Open Garmin Connect on your phone";
-        } else {
-            msg = "Can't reach Set (" + c + "). Press START to retry";
-        }
+        errC = c;
+        msgKey = (c == Communications.BLE_CONNECTION_UNAVAILABLE || c == -104) ? :ble : :net;
+    }
+
+    function msgText() {
+        if (msgKey == :pay) { return H.tr("צריך מנוי פעיל באפליקציית סט בטלפון", "Active Set subscription needed (phone app)"); }
+        if (msgKey == :none) { return H.tr("אין אימון מתוכנן. פתח את סט בטלפון פעם אחת", "No workout planned. Open Set on your phone once"); }
+        if (msgKey == :ble) { return H.tr("אין חיבור לטלפון. פתח את Garmin Connect בטלפון", "No phone connection. Open Garmin Connect on your phone"); }
+        return H.tr("אין חיבור לסט (" + errC + "). START לנסות שוב", "Can't reach Set (" + errC + "). Press START to retry");
     }
 
     function onUpdate(dc) {
         var w = dc.getWidth(), h = dc.getHeight();
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
-        H.center(dc, h * 0.16, Graphics.FONT_SMALL, "SET", Graphics.COLOR_WHITE);
+        H.center(dc, h * 0.15, Graphics.FONT_SMALL, H.tr("סט", "SET"), Graphics.COLOR_WHITE);
         if (mode == :load) {
-            H.center(dc, h / 2, Graphics.FONT_MEDIUM, "Loading...", Graphics.COLOR_LT_GRAY);
+            H.center(dc, h / 2, Graphics.FONT_MEDIUM, H.tr("טוען...", "Loading..."), Graphics.COLOR_LT_GRAY);
         } else if (mode == :pair) {
-            H.wrap(dc, h * 0.33, h * 0.18, Graphics.FONT_XTINY, "Phone: Set > More > Watch", Graphics.COLOR_LT_GRAY);
+            H.wrap(dc, h * 0.32, h * 0.16, Graphics.FONT_XTINY, H.tr("בטלפון: סט, מסך עוד, שעון", "Phone: Set > More > Watch"), Graphics.COLOR_LT_GRAY);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(w / 2, h * 0.55, Graphics.FONT_NUMBER_MEDIUM, code, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-            H.center(dc, h * 0.78, Graphics.FONT_XTINY, "Waiting...", Graphics.COLOR_DK_GRAY);
+            dc.drawText(w / 2, h * 0.53, Graphics.FONT_NUMBER_MEDIUM, code, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            H.center(dc, h * 0.76, Graphics.FONT_XTINY, H.tr("מחכה לחיבור...", "Waiting..."), Graphics.COLOR_DK_GRAY);
         } else if (mode == :plan) {
-            var p = S.plan;
-            var when = (p["whenEn"] != null) ? p["whenEn"] : "";
-            H.center(dc, h * 0.30, Graphics.FONT_XTINY, when, Graphics.COLOR_ORANGE);
-            H.wrap(dc, h * 0.45, h * 0.22, Graphics.FONT_MEDIUM, (p["nameEn"] != null) ? p["nameEn"] : "Workout", Graphics.COLOR_WHITE);
-            H.center(dc, h * 0.62, Graphics.FONT_SMALL, p["ex"].size().toString() + " exercises", Graphics.COLOR_LT_GRAY);
-            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(w * 0.25, h * 0.72, w * 0.5, h * 0.12, h * 0.06);
-            H.center(dc, h * 0.78, Graphics.FONT_SMALL, "START", Graphics.COLOR_BLACK);
+            H.center(dc, h * 0.28, Graphics.FONT_XTINY, S.planWhen(), Graphics.COLOR_ORANGE);
+            H.fit(dc, h * 0.42, h * 0.2, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, S.planName(), Graphics.COLOR_WHITE);
+            var n = S.exCount();
+            H.center(dc, h * 0.58, Graphics.FONT_SMALL, n.toString() + H.tr(" תרגילים", " exercises"), Graphics.COLOR_LT_GRAY);
+            H.pill(dc, h * 0.75, 0.5, H.tr("START להתחלה", "START"));
         } else {
-            H.wrap(dc, h / 2, h * 0.5, Graphics.FONT_SMALL, msg, Graphics.COLOR_WHITE);
+            H.wrap(dc, h / 2, h * 0.5, Graphics.FONT_SMALL, msgText(), Graphics.COLOR_WHITE);
         }
     }
 }
@@ -166,32 +169,30 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onMenu() {
-        var m = new WatchUi.Menu2({ :title => "Settings" });
-        m.addItem(new WatchUi.MenuItem("Refresh workout", null, :refresh, {}));
+        var items = [
+            [:refresh, H.tr("רענון האימון", "Refresh workout"), null],
+            [:lang, H.tr("שפה", "Language"), H.tr("עברית", "English")]
+        ];
         if (S.token() != null) {
-            m.addItem(new WatchUi.MenuItem("Unpair phone", null, :unpair, {}));
+            items.add([:unpair, H.tr("ניתוק מהטלפון", "Unpair phone"), null]);
         }
-        WatchUi.pushView(m, new HomeMenuDelegate(view), WatchUi.SLIDE_UP);
+        Pick.open(H.tr("הגדרות", "Settings"), items, method(:onPick));
         return true;
     }
-}
 
-class HomeMenuDelegate extends WatchUi.Menu2InputDelegate {
-    var view;
-
-    function initialize(v) {
-        Menu2InputDelegate.initialize();
-        view = v;
-    }
-
-    function onSelect(item) {
-        var id = item.getId();
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
+    function onPick(id) {
+        if (id == :lang) {
+            Pick.open(H.tr("שפה", "Language"), [[:he, "עברית", null], [:en, "English", null]], method(:onLang));
+            return;
+        }
         if (id == :unpair) {
             Application.Storage.deleteValue("tok");
-            view.refresh();
-        } else {
-            view.refresh();
         }
+        view.refresh();
+    }
+
+    function onLang(id) {
+        H.setHe(id == :he);
+        WatchUi.requestUpdate();
     }
 }

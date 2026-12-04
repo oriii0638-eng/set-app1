@@ -38,6 +38,28 @@ module S {
     var start = 0;        // זמן התחלה (שניות מאז 1970)
     var session = null;
     var timer = null;
+    var needIntro = false; // להציג את מסך "התרגיל הבא" לפני הסט הראשון של כל תרגיל
+
+    // סיכום של תרגיל לתצוגה: "4 סטים · 8 חזרות · 47.5 ק״ג"
+    function exSummary(i) {
+        var e = plan["ex"][i];
+        var sets = setsOf(e);
+        var n = sets.size() < 1 ? 1 : sets.size();
+        var txt = n.toString() + H.tr(n == 1 ? " סט" : " סטים", n == 1 ? " set" : " sets");
+        if (sets.size() > 0) {
+            var r = toNum(sets[0]["reps"], 0);
+            var k = kgText(toFloat(sets[0]["kg"]));
+            if (r > 0) { txt += H.sep() + r + H.tr(" חזרות", " reps"); }
+            if (k.length() > 0) { txt += H.sep() + k + H.tr(" ק״ג", " kg"); }
+        }
+        return txt;
+    }
+
+    // היעד של הסט הנוכחי: "8 x 47.5 ק״ג"
+    function targetText() {
+        var k = kgText(kg);
+        return reps.toString() + (k.length() > 0 ? " x " + k + H.tr(" ק״ג", " kg") : H.tr(" חזרות", " reps"));
+    }
 
     function token() {
         return Application.Storage.getValue("tok");
@@ -66,10 +88,21 @@ module S {
         return plan["ex"][ei];
     }
 
-    // שם התרגיל באנגלית לתצוגה (השרת מתרגם). השם העברי נשמר ב-name ונשלח בחזרה לטלפון
+    // שם התרגיל לתצוגה: בעברית השם המקורי, באנגלית התרגום מהשרת (en). לטלפון תמיד נשלח השם המקורי
     function exName(i) {
         var e = plan["ex"][i];
-        return (e["en"] != null) ? e["en"] : "Exercise " + (i + 1);
+        if (H.he() && e["name"] != null) { return e["name"]; }
+        return (e["en"] != null) ? e["en"] : H.tr("תרגיל ", "Exercise ") + (i + 1);
+    }
+
+    function planName() {
+        if (H.he() && plan["name"] != null) { return plan["name"]; }
+        return (plan["nameEn"] != null) ? plan["nameEn"] : H.tr("אימון", "Workout");
+    }
+
+    function planWhen() {
+        var w = H.he() ? plan["when"] : plan["whenEn"];
+        return (w == null) ? "" : w;
     }
 
     function setsOf(e) {
@@ -128,6 +161,12 @@ module S {
 
     function now() {
         return Time.now().value();
+    }
+
+    function vibrateShort() {
+        if (Attention has :vibrate) {
+            Attention.vibrate([new Attention.VibeProfile(60, 120)]);
+        }
     }
 
     function vibrate() {

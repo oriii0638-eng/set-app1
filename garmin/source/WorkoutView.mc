@@ -16,6 +16,7 @@ module Workout {
         for (var i = 0; i < S.exCount(); i++) { S.done.add([]); }
         S.start = S.now();
         S.loadSet();
+        S.needIntro = true;
         if (Toybox has :ActivityRecording) {
             try {
                 S.session = ActivityRecording.createSession({
@@ -49,13 +50,37 @@ module Workout {
         S.ei++;
         S.si = 0;
         S.loadSet();
+        S.needIntro = true;
         return false;
+    }
+
+    // נקודות התקדמות של הסטים בתרגיל: ירוק = בוצע, לבן = עכשיו, אפור = עוד מעט
+    function dots(dc, y, total, cur) {
+        var w = dc.getWidth();
+        var r = (w * 0.012).toNumber(); if (r < 3) { r = 3; }
+        var gap = r * 4;
+        var x0 = w / 2 - ((total - 1) * gap) / 2;
+        for (var i = 0; i < total && i < 12; i++) {
+            dc.setColor(i < cur ? Graphics.COLOR_GREEN : (i == cur ? Graphics.COLOR_WHITE : Graphics.COLOR_DK_GRAY), Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(x0 + i * gap, y, i == cur ? r + 1 : r);
+        }
     }
 
     function restSec() {
         var r = S.curEx()["rest"];
         r = S.toNum(r, 90);
         return (r < 15) ? 15 : (r > 600 ? 600 : r);
+    }
+
+    function restText() {
+        var r = restSec();
+        return (r / 60).toString() + ":" + (r % 60).format("%02d");
+    }
+
+    // מעבר למסך הסיכום (שומר ושולח)
+    function toDone() {
+        var dv = new DoneView();
+        WatchUi.switchToView(dv, new DoneDelegate(dv), WatchUi.SLIDE_LEFT);
     }
 
     function hr() {
@@ -110,6 +135,13 @@ class WorkoutView extends WatchUi.View {
     }
 
     function onShow() {
+        // לפני הסט הראשון של כל תרגיל: מסך "התרגיל הבא"
+        if (S.needIntro) {
+            S.needIntro = false;
+            var iv = new IntroView();
+            WatchUi.pushView(iv, new IntroDelegate(), WatchUi.SLIDE_LEFT);
+            return;
+        }
         S.startTimer(method(:tick));
     }
 
@@ -125,24 +157,19 @@ class WorkoutView extends WatchUi.View {
         var w = dc.getWidth(), h = dc.getHeight();
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
-        var e = S.curEx();
-        var total = S.setsOf(e).size();
+        var total = S.setsOf(S.curEx()).size();
         if (total < 1) { total = 1; }
-        // שורה עליונה: זמן ודופק
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        // שורה עליונה: זמן ודופק (ספרות בגופן המערכת)
         var hr = Workout.hr();
-        dc.drawText(w / 2, h * 0.12, Graphics.FONT_XTINY, Workout.elapsed() + (hr > 0 ? "   HR " + hr : ""), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        H.center(dc, h * 0.22, Graphics.FONT_XTINY, "Exercise " + (S.ei + 1) + "/" + S.exCount(), Graphics.COLOR_ORANGE);
-        H.wrap(dc, h * 0.36, h * 0.18, Graphics.FONT_SMALL, S.exName(S.ei), Graphics.COLOR_WHITE);
-        H.center(dc, h * 0.50, Graphics.FONT_XTINY, "Set " + (S.si + 1) + " of " + total, Graphics.COLOR_LT_GRAY);
-        // יעד: חזרות × משקל
-        var kg = S.kgText(S.kg);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, h * 0.65, Graphics.FONT_LARGE, S.reps.toString() + (kg.length() > 0 ? " x " + kg : ""), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        H.center(dc, h * 0.77, Graphics.FONT_XTINY, kg.length() > 0 ? "reps x kg" : "reps", Graphics.COLOR_DK_GRAY);
-        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(w * 0.24, h * 0.83, w * 0.52, h * 0.09, h * 0.045);
-        H.center(dc, h * 0.875, Graphics.FONT_XTINY, "START = done", Graphics.COLOR_BLACK);
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, h * 0.11, Graphics.FONT_XTINY, Workout.elapsed() + (hr > 0 ? "   HR " + hr : ""), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        H.center(dc, h * 0.2, Graphics.FONT_XTINY, H.tr("תרגיל " + (S.ei + 1) + "/" + S.exCount(), "Exercise " + (S.ei + 1) + "/" + S.exCount()), Graphics.COLOR_ORANGE);
+        H.fit(dc, h * 0.33, h * 0.19, Graphics.FONT_SMALL, Graphics.FONT_XTINY, S.exName(S.ei), Graphics.COLOR_WHITE);
+        H.center(dc, h * 0.46, Graphics.FONT_XTINY, H.tr("סט " + (S.si + 1) + " מתוך " + total, "Set " + (S.si + 1) + " of " + total), Graphics.COLOR_LT_GRAY);
+        Workout.dots(dc, h * 0.52, total, S.si);
+        H.center(dc, h * 0.63, Graphics.FONT_LARGE, S.targetText(), Graphics.COLOR_WHITE);
+        H.center(dc, h * 0.73, Graphics.FONT_XTINY, H.tr("למעלה/למטה: חזרות", "UP/DOWN: reps"), Graphics.COLOR_DK_GRAY);
+        H.pill(dc, h * 0.84, 0.52, H.tr("START סיימתי סט", "START = set done"));
     }
 }
 
@@ -157,8 +184,9 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
     function onSelect() {
         var restS = Workout.restSec();
         var end = Workout.setDone();
+        S.vibrateShort();
         if (end) {
-            askFinish();
+            Workout.toDone();
         } else {
             var rv = new RestView(restS);
             WatchUi.pushView(rv, new RestDelegate(rv), WatchUi.SLIDE_LEFT);
@@ -184,63 +212,50 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onMenu() {
-        var m = new WatchUi.Menu2({ :title => "Workout" });
-        m.addItem(new WatchUi.MenuItem("Weight +2.5", S.kgText(S.kg), :kgUp, {}));
-        m.addItem(new WatchUi.MenuItem("Weight -2.5", S.kgText(S.kg), :kgDown, {}));
-        m.addItem(new WatchUi.MenuItem("Next exercise", null, :skip, {}));
-        m.addItem(new WatchUi.MenuItem("Finish & save", null, :finish, {}));
-        m.addItem(new WatchUi.MenuItem("Discard", "Don't save", :discard, {}));
-        WatchUi.pushView(m, new WorkoutMenuDelegate(), WatchUi.SLIDE_UP);
+        var unit = H.tr(" ק״ג", " kg");
+        Pick.open(H.tr("אימון", "Workout"), [
+            [:kgUp, H.tr("משקל +2.5", "Weight +2.5"), S.kgText(S.kg + 2.5) + unit],
+            [:kgDown, H.tr("משקל -2.5", "Weight -2.5"), (S.kg > 2.5 ? S.kgText(S.kg - 2.5) : "0") + unit],
+            [:skip, H.tr("לתרגיל הבא", "Next exercise"), null],
+            [:finish, H.tr("סיום ושמירה", "Finish & save"), null],
+            [:discard, H.tr("ביטול האימון", "Discard"), H.tr("בלי לשמור", "Don't save")]
+        ], method(:onPick));
         return true;
     }
 
-    function askFinish() {
-        var dv = new DoneView();
-        WatchUi.switchToView(dv, new DoneDelegate(dv), WatchUi.SLIDE_LEFT);
-    }
-}
-
-class WorkoutMenuDelegate extends WatchUi.Menu2InputDelegate {
-    function initialize() {
-        Menu2InputDelegate.initialize();
-    }
-
-    function onSelect(item) {
-        var id = item.getId();
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
+    function onPick(id) {
         if (id == :kgUp) {
             S.kg += 2.5;
         } else if (id == :kgDown) {
             S.kg = (S.kg > 2.5) ? S.kg - 2.5 : 0.0;
         } else if (id == :skip) {
             if (Workout.nextEx()) {
-                var dv = new DoneView();
-                WatchUi.switchToView(dv, new DoneDelegate(dv), WatchUi.SLIDE_LEFT);
+                Workout.toDone();
                 return;
             }
+            // מסך "התרגיל הבא" מיד
+            S.needIntro = false;
+            var iv = new IntroView();
+            WatchUi.pushView(iv, new IntroDelegate(), WatchUi.SLIDE_LEFT);
+            return;
         } else if (id == :finish) {
-            var dv2 = new DoneView();
-            WatchUi.switchToView(dv2, new DoneDelegate(dv2), WatchUi.SLIDE_LEFT);
+            Workout.toDone();
             return;
         } else if (id == :discard) {
-            WatchUi.pushView(new WatchUi.Confirmation("Discard workout?"), new DiscardDelegate(), WatchUi.SLIDE_UP);
+            Pick.open(H.tr("לבטל בלי לשמור?", "Discard workout?"), [
+                [:no, H.tr("לא, להמשיך", "No, continue"), null],
+                [:yes, H.tr("כן, לבטל", "Yes, discard"), null]
+            ], method(:onDiscard));
             return;
         }
         WatchUi.requestUpdate();
     }
-}
 
-class DiscardDelegate extends WatchUi.ConfirmationDelegate {
-    function initialize() {
-        ConfirmationDelegate.initialize();
-    }
-
-    function onResponse(r) {
-        if (r == WatchUi.CONFIRM_YES) {
+    function onDiscard(id) {
+        if (id == :yes) {
             Workout.finish(false);
             var v = new HomeView();
             WatchUi.switchToView(v, new HomeDelegate(v), WatchUi.SLIDE_RIGHT);
         }
-        return true;
     }
 }
