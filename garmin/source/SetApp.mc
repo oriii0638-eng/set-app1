@@ -1,0 +1,132 @@
+// סט לשעוני Garmin: צימוד בקוד, אימון היום, סימון סטים, טיימר מנוחה, ושמירה גם ב-Garmin Connect וגם באפליקציית סט.
+// משתמש באותם חיבורים בשרת כמו אפליקציית ה-Apple Watch: /api/watch/pair/*, /api/watch/today, /api/watch/finish
+import Toybox.Application;
+import Toybox.Attention;
+import Toybox.Communications;
+import Toybox.Lang;
+import Toybox.Time;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+class SetApp extends Application.AppBase {
+    function initialize() {
+        AppBase.initialize();
+    }
+
+    function onStart(state) {
+    }
+
+    function onStop(state) {
+        S.stopTimer();
+    }
+
+    function getInitialView() {
+        var v = new HomeView();
+        return [v, new HomeDelegate(v)];
+    }
+}
+
+// מצב משותף של האפליקציה
+module S {
+    const BASE = "https://set-app-e0r6.onrender.com";
+    var plan = null;      // { name, sk, when, ex: [ { name, rest, sets: [ {kg, reps} ] } ] }
+    var ei = 0;           // התרגיל הנוכחי
+    var si = 0;           // הסט הנוכחי
+    var reps = 0;
+    var kg = 0.0;
+    var done = null;      // מערך לכל תרגיל: הסטים שבוצעו
+    var start = 0;        // זמן התחלה (שניות מאז 1970)
+    var session = null;
+    var timer = null;
+
+    function token() {
+        return Application.Storage.getValue("tok");
+    }
+
+    // בקשה לשרת. האימות הוא Bearer token שקיבלנו בצימוד
+    function req(method, path, body, cb) {
+        var hdr = { "Content-Type" => Communications.REQUEST_CONTENT_TYPE_JSON };
+        var t = token();
+        if (t != null) {
+            hdr["Authorization"] = "Bearer " + t;
+        }
+        var opts = {
+            :method => method,
+            :headers => hdr,
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+        };
+        Communications.makeWebRequest(BASE + path, body, opts, cb);
+    }
+
+    function exCount() {
+        return (plan == null) ? 0 : plan["ex"].size();
+    }
+
+    function curEx() {
+        return plan["ex"][ei];
+    }
+
+    function setsOf(e) {
+        var s = e["sets"];
+        return (s == null) ? [] : s;
+    }
+
+    // מעמיס את היעד של הסט הנוכחי (חזרות ומשקל)
+    function loadSet() {
+        var sets = setsOf(curEx());
+        if (sets.size() == 0) {
+            reps = 10;
+            kg = 0.0;
+            return;
+        }
+        var s = sets[(si < sets.size()) ? si : sets.size() - 1];
+        reps = toNum(s["reps"], 10);
+        kg = toFloat(s["kg"]);
+        // אם כבר עשינו סט בתרגיל הזה, ממשיכים מהמשקל שבחרנו בו
+        if (done != null && done[ei].size() > 0) {
+            kg = done[ei][done[ei].size() - 1]["kg"];
+        }
+    }
+
+    function toNum(v, d) {
+        if (v == null) { return d; }
+        if (v instanceof Lang.Number) { return v; }
+        if (v instanceof Lang.Float || v instanceof Lang.Double) { return v.toNumber(); }
+        return d;
+    }
+
+    function toFloat(v) {
+        if (v == null) { return 0.0; }
+        if (v instanceof Lang.Number || v instanceof Lang.Float || v instanceof Lang.Double) { return v.toFloat(); }
+        return 0.0;
+    }
+
+    function kgText(k) {
+        if (k <= 0) { return ""; }
+        if (k == k.toNumber().toFloat()) { return k.toNumber().toString(); }
+        return k.format("%.1f");
+    }
+
+    function startTimer(cb) {
+        stopTimer();
+        timer = new Timer.Timer();
+        timer.start(cb, 1000, true);
+    }
+
+    function stopTimer() {
+        if (timer != null) {
+            timer.stop();
+            timer = null;
+        }
+    }
+
+    function now() {
+        return Time.now().value();
+    }
+
+    function vibrate() {
+        if (Attention has :vibrate) {
+            Attention.vibrate([new Attention.VibeProfile(80, 400), new Attention.VibeProfile(0, 150), new Attention.VibeProfile(80, 400)]);
+        }
+    }
+}
