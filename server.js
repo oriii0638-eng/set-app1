@@ -571,7 +571,9 @@ async function api(req, res, url) {
       const d = db.docs['trainees/' + wu.id]; let st = null; try { st = d && d.json ? JSON.parse(d.json) : null; } catch (e) {}
       const plan = st && st.wplan;
       if (!plan || !plan.ex || !plan.ex.length) return send(res, 200, { none: true, msg: 'פתח את האפליקציה בטלפון פעם אחת כדי לסנכרן את האימון' });
-      return send(res, 200, { name: plan.name, d: plan.d, sk: plan.sk, when: plan.when || '', ex: plan.ex.slice(0, 15), user: wu.name });
+      const out = { name: plan.name, d: plan.d, sk: plan.sk, when: plan.when || '', ex: plan.ex.slice(0, 15), user: wu.name };
+      if (url.searchParams.get('lang') === 'en') await watchEnglish(out); // שעוני Garmin: בלי עברית על המסך
+      return send(res, 200, out);
     }
     if (req.method === 'POST' && url.pathname === '/api/watch/finish') {
       if (!wt) return send(res, 403, { error: 'x' });
@@ -1162,6 +1164,26 @@ async function aiEstimate(c, info) {
   const r = { code: c, name: info.name, brand: info.brand || '', per, serving: 0, pkg: info.pkg || 0, liquid: !!info.liquid, src: 'estimate', from: info.src };
   if (EST.size > 3000) EST.clear(); EST.set(c, r);
   return r;
+}
+/* שעוני Garmin מציגים רק אנגלית: שמות התרגילים והאימון מתורגמים פעם אחת ונשמרים ב-db.trEn.
+   השם המקורי בעברית נשאר ב-name, והשעון שולח אותו בחזרה, כך שבטלפון האימון נשמר בעברית */
+async function watchEnglish(o) {
+  db.trEn = db.trEn || {};
+  const want = [o.name].concat(o.ex.map(e => e.name)).map(x => String(x || '').trim()).filter(x => x && /[֐-׿]/.test(x) && !db.trEn[x]);
+  const uniq = Array.from(new Set(want)).slice(0, 30);
+  if (uniq.length && AI_KEY) {
+    try {
+      const reply = await aiCall([{ role: 'user', content: [{ type: 'text', text: 'Translate these gym exercise / workout names from Hebrew to short standard English gym names (max 24 characters each, ASCII only). Reply with a JSON array of strings only, same order:\n' + JSON.stringify(uniq) }] }], '', 'You translate fitness terms. Reply with a JSON array only.', 800, AI_MODEL);
+      const t = String(reply || ''), arr = JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1));
+      if (Array.isArray(arr)) uniq.forEach((h, i) => { const e = String(arr[i] || '').replace(/[^\x20-\x7E]/g, '').trim().slice(0, 28); if (e) db.trEn[h] = e; });
+      save();
+    } catch (e) { console.log('[watch] translate failed ' + e.message); }
+  }
+  const en = (x, d) => { x = String(x || ''); if (!/[֐-׿]/.test(x)) return x.replace(/[^\x20-\x7E]/g, '').trim() || d; return db.trEn[x] || d; };
+  o.nameEn = en(o.name, 'Workout');
+  const w = String(o.when || ''), m = /(\d+)/.exec(w);
+  o.whenEn = w === 'היום' ? 'Today' : w === 'מחר' ? 'Tomorrow' : w === 'אימון פעיל' ? 'Active workout' : m ? 'In ' + m[1] + ' days' : '';
+  o.ex = o.ex.map((e, i) => Object.assign({}, e, { en: en(e.name, 'Exercise ' + (i + 1)) }));
 }
 const BC = new Map();
 function barcodeLookup(c) {

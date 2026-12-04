@@ -132,17 +132,17 @@ class WorkoutView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         var hr = Workout.hr();
         dc.drawText(w / 2, h * 0.12, Graphics.FONT_XTINY, Workout.elapsed() + (hr > 0 ? "   HR " + hr : ""), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        H.center(dc, h * 0.22, Graphics.FONT_XTINY, "תרגיל " + (S.ei + 1) + "/" + S.exCount(), Graphics.COLOR_ORANGE);
-        H.wrap(dc, h * 0.36, h * 0.18, Graphics.FONT_SMALL, e["name"], Graphics.COLOR_WHITE);
-        H.center(dc, h * 0.50, Graphics.FONT_XTINY, "סט " + (S.si + 1) + " מתוך " + total, Graphics.COLOR_LT_GRAY);
+        H.center(dc, h * 0.22, Graphics.FONT_XTINY, "Exercise " + (S.ei + 1) + "/" + S.exCount(), Graphics.COLOR_ORANGE);
+        H.wrap(dc, h * 0.36, h * 0.18, Graphics.FONT_SMALL, S.exName(S.ei), Graphics.COLOR_WHITE);
+        H.center(dc, h * 0.50, Graphics.FONT_XTINY, "Set " + (S.si + 1) + " of " + total, Graphics.COLOR_LT_GRAY);
         // יעד: חזרות × משקל
         var kg = S.kgText(S.kg);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, h * 0.65, Graphics.FONT_LARGE, S.reps.toString() + (kg.length() > 0 ? " x " + kg : ""), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        H.center(dc, h * 0.77, Graphics.FONT_XTINY, kg.length() > 0 ? "חזרות × ק\"ג" : "חזרות", Graphics.COLOR_DK_GRAY);
+        H.center(dc, h * 0.77, Graphics.FONT_XTINY, kg.length() > 0 ? "reps x kg" : "reps", Graphics.COLOR_DK_GRAY);
         dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(w * 0.3, h * 0.83, w * 0.4, h * 0.09, h * 0.045);
-        H.center(dc, h * 0.875, Graphics.FONT_XTINY, "START סיימתי", Graphics.COLOR_BLACK);
+        H.center(dc, h * 0.875, Graphics.FONT_XTINY, "START = done", Graphics.COLOR_BLACK);
     }
 }
 
@@ -184,12 +184,12 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onMenu() {
-        var m = new WatchUi.Menu2({ :title => H.t("אימון") });
-        m.addItem(new WatchUi.MenuItem(H.t("משקל +2.5"), S.kgText(S.kg), :kgUp, {}));
-        m.addItem(new WatchUi.MenuItem(H.t("משקל -2.5"), S.kgText(S.kg), :kgDown, {}));
-        m.addItem(new WatchUi.MenuItem(H.t("דלג לתרגיל הבא"), null, :skip, {}));
-        m.addItem(new WatchUi.MenuItem(H.t("סיים ושמור"), null, :finish, {}));
-        m.addItem(new WatchUi.MenuItem(H.t("בטל אימון"), H.t("בלי לשמור"), :discard, {}));
+        var m = new WatchUi.Menu2({ :title => "Workout" });
+        m.addItem(new WatchUi.MenuItem("Weight +2.5", S.kgText(S.kg), :kgUp, {}));
+        m.addItem(new WatchUi.MenuItem("Weight -2.5", S.kgText(S.kg), :kgDown, {}));
+        m.addItem(new WatchUi.MenuItem("Next exercise", null, :skip, {}));
+        m.addItem(new WatchUi.MenuItem("Finish & save", null, :finish, {}));
+        m.addItem(new WatchUi.MenuItem("Discard", "Don't save", :discard, {}));
         WatchUi.pushView(m, new WorkoutMenuDelegate(), WatchUi.SLIDE_UP);
         return true;
     }
@@ -223,7 +223,7 @@ class WorkoutMenuDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.switchToView(dv2, new DoneDelegate(dv2), WatchUi.SLIDE_LEFT);
             return;
         } else if (id == :discard) {
-            WatchUi.pushView(new WatchUi.Confirmation(H.t("לבטל בלי לשמור?")), new DiscardDelegate(), WatchUi.SLIDE_UP);
+            WatchUi.pushView(new WatchUi.Confirmation("Discard workout?"), new DiscardDelegate(), WatchUi.SLIDE_UP);
             return;
         }
         WatchUi.requestUpdate();

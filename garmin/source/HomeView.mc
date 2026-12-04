@@ -84,7 +84,7 @@ class HomeView extends WatchUi.View {
     function loadToday() {
         mode = "load";
         WatchUi.requestUpdate();
-        S.req(Communications.HTTP_REQUEST_METHOD_GET, "/api/watch/today", null, method(:onToday));
+        S.req(Communications.HTTP_REQUEST_METHOD_GET, "/api/watch/today?lang=en", null, method(:onToday));
     }
 
     function onToday(c, data) {
@@ -95,11 +95,11 @@ class HomeView extends WatchUi.View {
         }
         if (c == 402) {
             mode = "msg";
-            msg = "צריך מנוי פעיל באפליקציית סט בטלפון";
+            msg = "Active Set subscription needed (phone app)";
         } else if (c == 200 && data != null) {
             if (data["none"] == true || data["ex"] == null || data["ex"].size() == 0) {
                 mode = "msg";
-                msg = (data["msg"] != null) ? data["msg"] : "אין אימון מתוכנן. פתח את סט בטלפון";
+                msg = "No workout planned. Open Set on your phone once";
             } else {
                 S.plan = data;
                 mode = "plan";
@@ -113,9 +113,9 @@ class HomeView extends WatchUi.View {
     function showErr(c) {
         mode = "msg";
         if (c == Communications.BLE_CONNECTION_UNAVAILABLE || c == -104) {
-            msg = "אין חיבור לטלפון. ודא ש-Garmin Connect פתוח בטלפון";
+            msg = "No phone connection. Open Garmin Connect on your phone";
         } else {
-            msg = "אין חיבור לשרת (" + c + "). לחץ START לנסות שוב";
+            msg = "Can't reach Set (" + c + "). Press START to retry";
         }
     }
 
@@ -123,23 +123,23 @@ class HomeView extends WatchUi.View {
         var w = dc.getWidth(), h = dc.getHeight();
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
-        H.center(dc, h * 0.16, Graphics.FONT_SMALL, "סט", Graphics.COLOR_WHITE);
+        H.center(dc, h * 0.16, Graphics.FONT_SMALL, "SET", Graphics.COLOR_WHITE);
         if (mode == "load") {
-            H.center(dc, h / 2, Graphics.FONT_MEDIUM, "טוען...", Graphics.COLOR_LT_GRAY);
+            H.center(dc, h / 2, Graphics.FONT_MEDIUM, "Loading...", Graphics.COLOR_LT_GRAY);
         } else if (mode == "pair") {
-            H.wrap(dc, h * 0.32, h * 0.16, Graphics.FONT_XTINY, "בטלפון: סט, מסך עוד, כרטיס שעון. הקלד שם את הקוד", Graphics.COLOR_LT_GRAY);
+            H.wrap(dc, h * 0.32, h * 0.16, Graphics.FONT_XTINY, "In the Set phone app: More > Watch. Enter this code", Graphics.COLOR_LT_GRAY);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(w / 2, h * 0.55, Graphics.FONT_NUMBER_MEDIUM, code, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-            H.center(dc, h * 0.78, Graphics.FONT_XTINY, "מחכה לחיבור...", Graphics.COLOR_DK_GRAY);
+            H.center(dc, h * 0.78, Graphics.FONT_XTINY, "Waiting...", Graphics.COLOR_DK_GRAY);
         } else if (mode == "plan") {
             var p = S.plan;
-            var when = (p["when"] != null) ? p["when"] : "";
+            var when = (p["whenEn"] != null) ? p["whenEn"] : "";
             H.center(dc, h * 0.30, Graphics.FONT_XTINY, when, Graphics.COLOR_ORANGE);
-            H.wrap(dc, h * 0.45, h * 0.22, Graphics.FONT_MEDIUM, p["name"], Graphics.COLOR_WHITE);
-            H.center(dc, h * 0.62, Graphics.FONT_SMALL, p["ex"].size().toString() + " תרגילים", Graphics.COLOR_LT_GRAY);
+            H.wrap(dc, h * 0.45, h * 0.22, Graphics.FONT_MEDIUM, (p["nameEn"] != null) ? p["nameEn"] : "Workout", Graphics.COLOR_WHITE);
+            H.center(dc, h * 0.62, Graphics.FONT_SMALL, p["ex"].size().toString() + " exercises", Graphics.COLOR_LT_GRAY);
             dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(w * 0.25, h * 0.72, w * 0.5, h * 0.12, h * 0.06);
-            H.center(dc, h * 0.78, Graphics.FONT_SMALL, "START להתחלה", Graphics.COLOR_BLACK);
+            H.center(dc, h * 0.78, Graphics.FONT_SMALL, "START", Graphics.COLOR_BLACK);
         } else {
             H.wrap(dc, h / 2, h * 0.5, Graphics.FONT_SMALL, msg, Graphics.COLOR_WHITE);
         }
@@ -166,11 +166,10 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onMenu() {
-        var m = new WatchUi.Menu2({ :title => H.t("הגדרות") });
-        m.addItem(new WatchUi.MenuItem(H.t("רענן אימון"), null, :refresh, {}));
-        m.addItem(new WatchUi.MenuItem(H.t("כיוון טקסט"), H.on() ? H.t("מתוקן לעברית") : H.t("רגיל"), :rtl, {}));
+        var m = new WatchUi.Menu2({ :title => "Settings" });
+        m.addItem(new WatchUi.MenuItem("Refresh workout", null, :refresh, {}));
         if (S.token() != null) {
-            m.addItem(new WatchUi.MenuItem(H.t("נתק מהטלפון"), null, :unpair, {}));
+            m.addItem(new WatchUi.MenuItem("Unpair phone", null, :unpair, {}));
         }
         WatchUi.pushView(m, new HomeMenuDelegate(view), WatchUi.SLIDE_UP);
         return true;
@@ -188,10 +187,7 @@ class HomeMenuDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item) {
         var id = item.getId();
         WatchUi.popView(WatchUi.SLIDE_DOWN);
-        if (id == :rtl) {
-            Application.Storage.setValue("rtl", !H.on());
-            WatchUi.requestUpdate();
-        } else if (id == :unpair) {
+        if (id == :unpair) {
             Application.Storage.deleteValue("tok");
             view.refresh();
         } else {

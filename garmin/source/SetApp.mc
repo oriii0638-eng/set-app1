@@ -66,6 +66,12 @@ module S {
         return plan["ex"][ei];
     }
 
+    // שם התרגיל באנגלית לתצוגה (השרת מתרגם). השם העברי נשמר ב-name ונשלח בחזרה לטלפון
+    function exName(i) {
+        var e = plan["ex"][i];
+        return (e["en"] != null) ? e["en"] : "Exercise " + (i + 1);
+    }
+
     function setsOf(e) {
         var s = e["sets"];
         return (s == null) ? [] : s;

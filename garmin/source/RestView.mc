@@ -64,12 +64,12 @@ class RestView extends WatchUi.View {
             if (endDeg < 0) { endDeg += 360; }
             dc.drawArc(w / 2, h / 2, w / 2 - w * 0.05, Graphics.ARC_CLOCKWISE, 90, endDeg);
         }
-        H.center(dc, h * 0.28, Graphics.FONT_SMALL, "מנוחה", Graphics.COLOR_LT_GRAY);
+        H.center(dc, h * 0.28, Graphics.FONT_SMALL, "REST", Graphics.COLOR_LT_GRAY);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, h * 0.48, Graphics.FONT_NUMBER_HOT, (l / 60).toString() + ":" + (l % 60).format("%02d"), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         var e = S.curEx();
-        H.center(dc, h * 0.66, Graphics.FONT_XTINY, "הבא: סט " + (S.si + 1), Graphics.COLOR_LT_GRAY);
-        H.wrap(dc, h * 0.76, h * 0.12, Graphics.FONT_XTINY, e["name"], Graphics.COLOR_WHITE);
+        H.center(dc, h * 0.66, Graphics.FONT_XTINY, "Next: set " + (S.si + 1), Graphics.COLOR_LT_GRAY);
+        H.wrap(dc, h * 0.76, h * 0.12, Graphics.FONT_XTINY, S.exName(S.ei), Graphics.COLOR_WHITE);
     }
 }
 
@@ -104,7 +104,7 @@ class RestDelegate extends WatchUi.BehaviorDelegate {
 
 // סוף האימון: שומרים ב-Garmin Connect ושולחים לאפליקציית סט
 class DoneView extends WatchUi.View {
-    var status = "שומר...";
+    var status = "Saving...";
     var sent = false;
     var body = null;
 
@@ -112,7 +112,7 @@ class DoneView extends WatchUi.View {
         View.initialize();
         body = Workout.finish(true);
         if (body == null) {
-            status = "לא סומנו סטים, לא נשמר";
+            status = "No sets done. Nothing saved";
             sent = true;
         } else {
             send();
@@ -120,20 +120,20 @@ class DoneView extends WatchUi.View {
     }
 
     function send() {
-        status = "שולח לסט...";
+        status = "Sending to Set...";
         S.req(Communications.HTTP_REQUEST_METHOD_POST, "/api/watch/finish", body, method(:onSent));
     }
 
     function onSent(c, data) {
         if (c == 200) {
             Application.Storage.deleteValue("pending");
-            status = "נשמר באפליקציה";
+            status = "Saved to Set";
             sent = true;
             S.vibrate();
         } else if (c == 401) {
-            status = "השעון לא מחובר. חבר אותו ויישלח אוטומטית";
+            status = "Watch not paired. Will send after pairing";
         } else {
-            status = "אין חיבור. יישלח כשתפתח שוב";
+            status = "No connection. Will send next time";
         }
         WatchUi.requestUpdate();
     }
@@ -142,14 +142,14 @@ class DoneView extends WatchUi.View {
         var h = dc.getHeight();
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
-        H.center(dc, h * 0.25, Graphics.FONT_MEDIUM, "כל הכבוד!", Graphics.COLOR_WHITE);
+        H.center(dc, h * 0.25, Graphics.FONT_MEDIUM, "Great job!", Graphics.COLOR_WHITE);
         var sets = 0;
         if (S.done != null) {
             for (var i = 0; i < S.done.size(); i++) { sets += S.done[i].size(); }
         }
-        H.center(dc, h * 0.42, Graphics.FONT_SMALL, sets.toString() + " סטים", Graphics.COLOR_LT_GRAY);
+        H.center(dc, h * 0.42, Graphics.FONT_SMALL, sets.toString() + " sets", Graphics.COLOR_LT_GRAY);
         H.wrap(dc, h * 0.60, h * 0.2, Graphics.FONT_XTINY, status, Graphics.COLOR_ORANGE);
-        H.center(dc, h * 0.82, Graphics.FONT_XTINY, "START לסיום", Graphics.COLOR_DK_GRAY);
+        H.center(dc, h * 0.82, Graphics.FONT_XTINY, "START", Graphics.COLOR_DK_GRAY);
     }
 }
 
