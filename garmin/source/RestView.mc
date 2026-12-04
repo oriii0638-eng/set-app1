@@ -146,7 +146,7 @@ class DoneView extends WatchUi.View {
         if (S.done != null) {
             for (var i = 0; i < S.done.size(); i++) { sets += S.done[i].size(); }
         }
-        H.center(dc, h * 0.42, Graphics.FONT_SMALL, sets.toString() + " sets", Graphics.COLOR_LT_GRAY);
+        H.center(dc, h * 0.42, Graphics.FONT_SMALL, sets.toString() + (sets == 1 ? " set" : " sets"), Graphics.COLOR_LT_GRAY);
         H.wrap(dc, h * 0.60, h * 0.2, Graphics.FONT_XTINY, status, Graphics.COLOR_ORANGE);
         H.center(dc, h * 0.82, Graphics.FONT_XTINY, "START", Graphics.COLOR_DK_GRAY);
     }

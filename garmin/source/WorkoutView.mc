@@ -141,7 +141,7 @@ class WorkoutView extends WatchUi.View {
         dc.drawText(w / 2, h * 0.65, Graphics.FONT_LARGE, S.reps.toString() + (kg.length() > 0 ? " x " + kg : ""), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         H.center(dc, h * 0.77, Graphics.FONT_XTINY, kg.length() > 0 ? "reps x kg" : "reps", Graphics.COLOR_DK_GRAY);
         dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(w * 0.3, h * 0.83, w * 0.4, h * 0.09, h * 0.045);
+        dc.fillRoundedRectangle(w * 0.24, h * 0.83, w * 0.52, h * 0.09, h * 0.045);
         H.center(dc, h * 0.875, Graphics.FONT_XTINY, "START = done", Graphics.COLOR_BLACK);
     }
 }
