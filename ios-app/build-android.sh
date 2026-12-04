@@ -30,29 +30,16 @@ if [ ! -d android ]; then
 fi
 
 echo "== אייקון ומסך פתיחה =="
-npx capacitor-assets generate --android --iconBackgroundColor '#0A0A0A' --iconBackgroundColorDark '#0A0A0A' --splashBackgroundColor '#000000' --splashBackgroundColorDark '#000000' || echo "(האייקונים לא נוצרו, ממשיכים)"
+npx capacitor-assets generate --android --iconBackgroundColor '#FFFFFF' --iconBackgroundColorDark '#FFFFFF' --splashBackgroundColor '#000000' --splashBackgroundColorDark '#000000' || echo "(האייקונים לא נוצרו, ממשיכים)"
 
 echo "== סנכרון =="
 npx cap sync android
 
 # התראות: רק אם הורד קובץ google-services.json מ-Firebase ושמור כאן (ios-app/google-services.json)
-if [ -f google-services.json ]; then
-  cp google-services.json android/app/google-services.json
-  node -e "const f='android/app/src/main/assets/capacitor.config.json',c=JSON.parse(require('fs').readFileSync(f));c.android=c.android||{};c.android.appendUserAgent='SetAnd/1 SetFCM/1';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
-  echo "   ✓ התראות (Firebase) מופעלות"
-fi
+[ -f google-services.json ] && cp google-services.json android/app/google-services.json
 
-echo "== הרשאות =="
-MF=android/app/src/main/AndroidManifest.xml
-add_perm() { grep -q "$1" "$MF" || sed -i '' "s#<application#<uses-permission android:name=\"$1\" />\\
-    <application#" "$MF"; }
-add_perm android.permission.CAMERA
-add_perm android.permission.VIBRATE
-add_perm android.permission.POST_NOTIFICATIONS
-add_perm com.android.vending.BILLING
-grep -q 'android.hardware.camera' "$MF" || sed -i '' 's#<application#<uses-feature android:name="android.hardware.camera" android:required="false" />\
-    <application#' "$MF"
-echo "   ✓"
+echo "== הרשאות וגרסה =="
+if [[ "$MODE" =~ ^[0-9]+$ ]]; then node android-prep.js "$MODE" "$VNAME"; else node android-prep.js; fi
 
 if [ "$MODE" = "emu" ]; then
   echo "== הרצה באמולטור =="
@@ -64,10 +51,6 @@ fi
 VCODE="$MODE"
 [[ "$VCODE" =~ ^[0-9]+$ ]] || { echo "צריך מספר גרסה, למשל: bash build-android.sh 1"; exit 1; }
 echo "== גרסה $VNAME ($VCODE) =="
-GR=android/app/build.gradle
-sed -i '' -E "s/versionCode [0-9]+/versionCode $VCODE/; s/versionName \"[^\"]*\"/versionName \"$VNAME\"/" "$GR"
-grep -E "versionCode|versionName" "$GR"
-
 if [ ! -f "$KS" ]; then
   echo "== יצירת מפתח העלאה (פעם אחת בלבד) =="
   echo "תתבקש לבחור סיסמה. לשמור אותה במקום בטוח, יחד עם גיבוי של הקובץ $KS"
