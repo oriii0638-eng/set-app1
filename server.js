@@ -1089,7 +1089,7 @@ async function shuBuild() {
     }
     files.sort((a, b) => b.kb - a.kb);
     const map = {}; let used = 0;
-    for (const f of files.slice(0, 40)) {
+    for (const f of files.slice(0, 12)) {
       const r = await httpGet(f.u, { timeout: 60000 });
       if (!r || r.status !== 200) continue;
       let x; try { x = zlib.gunzipSync(r.body).toString('utf8'); } catch (e) { continue; }
@@ -1111,7 +1111,7 @@ async function shuBuild() {
   } catch (e) { console.log('[shufersal] failed ' + e.message); }
   shuBusy = false;
 }
-setTimeout(() => { if (!SHU || Date.now() - SHU.at > 3 * 864e5 || (SHU.v || 0) < 2) shuBuild(); }, 90 * 1000);
+setTimeout(() => { if (!SHU || Date.now() - SHU.at > 3 * 864e5) shuBuild(); }, 90 * 1000);
 setInterval(() => { if (!SHU || Date.now() - SHU.at > 3 * 864e5) shuBuild(); }, 6 * 3600 * 1000);
 function shuLookup(c) {
   const v = SHU && SHU.map && (SHU.map[c] || (c.length === 12 && SHU.map['0' + c]) || (c.length === 13 && c[0] === '0' && SHU.map[c.slice(1)]));
