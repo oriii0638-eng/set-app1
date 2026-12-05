@@ -23,7 +23,7 @@ class ListView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
         H.center(dc, h * 0.15, Graphics.FONT_XTINY, title, Graphics.COLOR_ORANGE);
-        for (var d = -2; d <= 2; d++) {
+        for (var d = -1; d <= 2; d++) {
             var i = sel + d;
             if (i < 0 || i >= items.size()) { continue; }
             var it = items[i];
@@ -32,7 +32,7 @@ class ListView extends WatchUi.View {
                 dc.setColor(0x1E1E1E, Graphics.COLOR_TRANSPARENT);
                 dc.fillRoundedRectangle(w * 0.1, y - h * 0.08, w * 0.8, h * 0.16, h * 0.04);
                 dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(w * 0.1, y - h * 0.08, w * 0.012, h * 0.16, w * 0.006);
+                dc.fillRoundedRectangle(H.he() ? w * 0.888 : w * 0.1, y - h * 0.08, w * 0.012, h * 0.16, w * 0.006);
                 if (it[2] != null) {
                     H.center(dc, y - h * 0.025, Graphics.FONT_SMALL, it[1], Graphics.COLOR_WHITE);
                     H.center(dc, y + h * 0.04, Graphics.FONT_XTINY, it[2], Graphics.COLOR_LT_GRAY);

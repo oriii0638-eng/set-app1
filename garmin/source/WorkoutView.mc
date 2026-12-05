@@ -214,8 +214,8 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
     function onMenu() {
         var unit = H.tr(" ק״ג", " kg");
         Pick.open(H.tr("אימון", "Workout"), [
-            [:kgUp, H.tr("משקל +2.5", "Weight +2.5"), S.kgText(S.kg + 2.5) + unit],
-            [:kgDown, H.tr("משקל -2.5", "Weight -2.5"), (S.kg > 2.5 ? S.kgText(S.kg - 2.5) : "0") + unit],
+            [:kgUp, H.tr("להוסיף 2.5 ק״ג", "Weight +2.5"), S.kgText(S.kg + 2.5) + unit],
+            [:kgDown, H.tr("להוריד 2.5 ק״ג", "Weight -2.5"), (S.kg > 2.5 ? S.kgText(S.kg - 2.5) : "0") + unit],
             [:skip, H.tr("לתרגיל הבא", "Next exercise"), null],
             [:finish, H.tr("סיום ושמירה", "Finish & save"), null],
             [:discard, H.tr("ביטול האימון", "Discard"), H.tr("בלי לשמור", "Don't save")]

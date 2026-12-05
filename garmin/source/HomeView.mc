@@ -106,11 +106,21 @@ class HomeView extends WatchUi.View {
                 S.plan = data;
                 mode = :plan;
             }
+        } else if (tries < 2 && c != Communications.BLE_CONNECTION_UNAVAILABLE && c != -104) {
+            // השרת לפעמים מתעורר לאט: עוד ניסיון אוטומטי לפני שמציגים שגיאה
+            tries++;
+            retryT = new Timer.Timer();
+            retryT.start(method(:loadToday), 2500, false);
+            return;
         } else {
             showErr(c);
         }
+        tries = 0;
         WatchUi.requestUpdate();
     }
+
+    var tries = 0;
+    var retryT = null;
 
     function showErr(c) {
         mode = :msg;
@@ -122,7 +132,7 @@ class HomeView extends WatchUi.View {
         if (msgKey == :pay) { return H.tr("צריך מנוי פעיל באפליקציית סט בטלפון", "Active Set subscription needed (phone app)"); }
         if (msgKey == :none) { return H.tr("אין אימון מתוכנן. פתח את סט בטלפון פעם אחת", "No workout planned. Open Set on your phone once"); }
         if (msgKey == :ble) { return H.tr("אין חיבור לטלפון. פתח את Garmin Connect בטלפון", "No phone connection. Open Garmin Connect on your phone"); }
-        return H.tr("אין חיבור לסט (" + errC + "). START לנסות שוב", "Can't reach Set (" + errC + "). Press START to retry");
+        return H.tr("אין חיבור לסט. START לנסות שוב", "Can't reach Set (" + errC + "). Press START to retry");
     }
 
     function onUpdate(dc) {
