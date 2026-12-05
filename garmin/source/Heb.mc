@@ -91,6 +91,8 @@ module H {
         s = s.toString();
         var chars = s.toCharArray();
         if (!hasHeb(chars)) { return s; }
+        // המערכת של השעון כבר מסדרת עברית מימין לשמאל בעצמה
+        if (true) { return s; }
         // מילים
         var words = [];
         var cur = [];
