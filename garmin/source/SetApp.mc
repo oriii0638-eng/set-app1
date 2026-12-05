@@ -58,7 +58,9 @@ module S {
     // היעד של הסט הנוכחי: "8 x 47.5 ק״ג"
     function targetText() {
         var k = kgText(kg);
-        return reps.toString() + (k.length() > 0 ? " x " + k + H.tr(" ק״ג", " kg") : H.tr(" חזרות", " reps"));
+        // בעברית בלי יחידה: ערבוב מספרים ועברית בשורה אחת מתהפך בתצוגה של השעון
+        if (k.length() > 0) { return reps.toString() + " x " + k + (H.he() ? "" : " kg"); }
+        return reps.toString() + H.tr(" חזרות", " reps");
     }
 
     function token() {
