@@ -139,7 +139,21 @@ module.exports = function (db, save, send, readBody, userFor) {
         }
       }
       if (!rec || !rec.subs || !rec.subs.length || rec.last === n.d || n.h < (rec.hour == null ? 17 : rec.hour)) continue;
-      const t = todays(uid, n.d); if (!t) continue;
+      const t = todays(uid, n.d);
+      if (!t) {
+        /* החזרה (5.12.2026): 3 ימים ויותר בלי אימון, לכל היותר פעם בשבוע */
+        const tr = parse('trainees/' + uid), ss = (tr && Array.isArray(tr.sessions)) ? tr.sessions : [];
+        if (!tr || !tr.profile || (rec.nudge && n.d - rec.nudge < 7)) continue;
+        const lastD = ss.length ? Math.max.apply(null, ss.map(s => dayOf(s.date || 0))) : null;
+        if (lastD === null || n.d - lastD < 3) continue;
+        rec.nudge = n.d; rec.last = n.d; save();
+        const gap = n.d - lastD, nm = tr.profile.name && tr.profile.name !== 'מתאמן' ? tr.profile.name + ', ' : '';
+        const msg = { title: 'סט · ' + nm + 'מחכים לך 💪', body: (gap >= 7 ? 'עבר שבוע מהאימון האחרון. ' : gap + ' ימים בלי אימון. ') + 'אימון קצר של 20 דקות שומר על הרצף. בוא נחזור?', url: '/' };
+        const keep = [];
+        for (const sb of rec.subs) { const code = await sendPush(sb, msg); if (code !== 404 && code !== 410) keep.push(sb); }
+        rec.subs = keep; save();
+        continue;
+      }
       rec.last = n.d; save();
       const msg = { title: 'סט · יש לך אימון היום', body: (t.name ? t.name + '. ' : '') + 'בוא נעשה את זה! הכול מחכה לך באפליקציה.', url: '/' };
       const keep = [];
