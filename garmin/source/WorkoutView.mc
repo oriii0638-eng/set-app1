@@ -163,7 +163,7 @@ class WorkoutView extends WatchUi.View {
         var hr = Workout.hr();
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, h * 0.11, Graphics.FONT_XTINY, Workout.elapsed() + (hr > 0 ? "   HR " + hr : ""), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        H.center(dc, h * 0.2, Graphics.FONT_XTINY, H.tr("תרגיל " + (S.ei + 1) + "/" + S.exCount(), "Exercise " + (S.ei + 1) + "/" + S.exCount()), Graphics.COLOR_ORANGE);
+        H.center(dc, h * 0.2, Graphics.FONT_XTINY, H.tr("תרגיל " + (S.ei + 1) + " מתוך " + S.exCount(), "Exercise " + (S.ei + 1) + "/" + S.exCount()), Graphics.COLOR_ORANGE);
         H.fit(dc, h * 0.33, h * 0.19, Graphics.FONT_SMALL, Graphics.FONT_XTINY, S.exName(S.ei), Graphics.COLOR_WHITE);
         H.center(dc, h * 0.46, Graphics.FONT_XTINY, H.tr("סט " + (S.si + 1) + " מתוך " + total, "Set " + (S.si + 1) + " of " + total), Graphics.COLOR_LT_GRAY);
         Workout.dots(dc, h * 0.52, total, S.si);
