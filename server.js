@@ -240,8 +240,22 @@ function pwProblem(pw) {
   if (!/[A-Za-z\u0590-\u05FF]/.test(pw) || !/\d/.test(pw)) return 'הסיסמה צריכה לכלול אותיות וגם ספרות';
   return '';
 }
+/* שליחה דרך Gmail של בעל האפליקציה: Google Apps Script שמקבל POST ב-HTTPS (Render חוסם SMTP). MAIL_HOOK = כתובת ה-Web App, MAIL_HOOK_SECRET = הסוד שבסקריפט */
+const MAIL_HOOK = process.env.MAIL_HOOK || '', MAIL_HOOK_SECRET = process.env.MAIL_HOOK_SECRET || '';
+function sendMailHook(to, subject, html) {
+  return new Promise(resolve => {
+    const body = JSON.stringify({ secret: MAIL_HOOK_SECRET, to, subject, html });
+    const r = require('https').request(MAIL_HOOK, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, resp => {
+      resp.resume();
+      /* Apps Script עונה 302 אחרי שהקוד רץ, וזה אומר שהמייל נשלח */
+      resp.on('end', () => { const ok = resp.statusCode < 400; console.log('[mail] ' + (ok ? 'sent' : 'failed ' + resp.statusCode) + ' to ' + String(to).replace(/^(.).*?(@.*)$/, '$1***$2')); resolve(ok); });
+    });
+    r.on('error', e => { console.log('[mail] error ' + e.message); resolve(false); }); r.setTimeout(15000, () => { r.destroy(); resolve(false); }); r.end(body);
+  });
+}
 function sendMail(to, subject, html) {
-  if (!RESEND_KEY) { console.log('[mail לא מוגדר] ל:', to, '|', subject, '|', html); return Promise.resolve(false); }
+  if (MAIL_HOOK && MAIL_HOOK_SECRET) return sendMailHook(to, subject, html);
+  if (!RESEND_KEY) { console.log('[mail לא מוגדר] ל:', String(to).replace(/^(.).*?(@.*)$/, '$1***$2'), '|', subject); return Promise.resolve(false); }
   return new Promise(resolve => {
     const body = JSON.stringify({ from: MAIL_FROM, to: [to], subject, html });
     const r = require('https').request('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + RESEND_KEY, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, resp => { resp.resume(); resp.on('end', () => resolve(resp.statusCode < 300)); });
