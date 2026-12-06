@@ -32,7 +32,11 @@ class IntroDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onBack() {
-        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        Workout.exitMenu(true);
         return true;
+    }
+
+    function onTap(evt) {
+        return onSelect();
     }
 }

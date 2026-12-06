@@ -178,10 +178,15 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    function onTap(evt) {
+        return onSelect();
+    }
+
     function onMenu() {
         var items = [
             [:refresh, H.tr("רענון האימון", "Refresh workout"), null],
-            [:lang, H.tr("שפה", "Language"), H.tr("עברית", "English")]
+            [:lang, H.tr("שפה", "Language"), H.tr("עברית", "English")],
+            [:autoreps, H.tr("ספירת חזרות אוטומטית", "Auto rep counting"), (S.rc != null && S.rc.enabled()) ? H.tr("פועלת", "On") : H.tr("כבויה", "Off")]
         ];
         if (S.token() != null) {
             items.add([:unpair, H.tr("ניתוק מהטלפון", "Unpair phone"), null]);
@@ -193,6 +198,11 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
     function onPick(id) {
         if (id == :lang) {
             Pick.open(H.tr("שפה", "Language"), [[:he, "עברית", null], [:en, "English", null]], method(:onLang));
+            return;
+        }
+        if (id == :autoreps) {
+            if (S.rc != null) { S.rc.setEnabled(!S.rc.enabled()); }
+            WatchUi.requestUpdate();
             return;
         }
         if (id == :unpair) {

@@ -3,6 +3,7 @@
 // למעלה/למטה זזים, START בוחר, BACK סוגר.
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
 
 class ListView extends WatchUi.View {
@@ -74,6 +75,19 @@ class ListDelegate extends WatchUi.BehaviorDelegate {
     function onBack() {
         WatchUi.popView(WatchUi.SLIDE_DOWN);
         return true;
+    }
+
+    // מסך מגע: נגיעה בשורה בוחרת אותה (השורות כמו ב-onUpdate: מרכז ב-52% מהגובה, מרווח 17%)
+    function onTap(evt) {
+        var y = evt.getCoordinates()[1];
+        var h = System.getDeviceSettings().screenHeight;
+        var d = ((y - h * 0.52) / (h * 0.17));
+        var di = (d < 0) ? (d - 0.5).toNumber() : (d + 0.5).toNumber();
+        if (di < -1 || di > 2) { return true; }
+        var i = v.sel + di;
+        if (i < 0 || i >= v.items.size()) { return true; }
+        v.sel = i;
+        return onSelect();
     }
 }
 

@@ -3,6 +3,7 @@ import Toybox.Application;
 import Toybox.Communications;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
 
 class RestView extends WatchUi.View {
@@ -30,6 +31,7 @@ class RestView extends WatchUi.View {
     }
 
     function tick() {
+        S.keepAwake();
         if (left() == 0 && !buzzed) {
             buzzed = true;
             S.vibrate();
@@ -89,9 +91,14 @@ class RestDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // BACK: תפריט יציאה מהירה. נגיעה במסך: דילוג על המנוחה
     function onBack() {
-        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        Workout.exitMenu(true);
         return true;
+    }
+
+    function onTap(evt) {
+        return onSelect();
     }
 
     function onPreviousPage() {
@@ -199,7 +206,12 @@ class DoneDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // BACK במסך הסיכום יוצא מהאפליקציה. האימון כבר שמור, ואם לא נשלח הוא יישלח בפתיחה הבאה
     function onBack() {
+        System.exit();
+    }
+
+    function onTap(evt) {
         return onSelect();
     }
 }

@@ -14,10 +14,12 @@ class SetApp extends Application.AppBase {
     }
 
     function onStart(state) {
+        S.rc = new RepCounter();
     }
 
     function onStop(state) {
         S.stopTimer();
+        if (S.rc != null) { S.rc.stop(); }
     }
 
     function getInitialView() {
@@ -39,6 +41,11 @@ module S {
     var session = null;
     var timer = null;
     var needIntro = false; // להציג את מסך "התרגיל הבא" לפני הסט הראשון של כל תרגיל
+    var rc = null;        // ספירת חזרות אוטומטית (RepCounter)
+    var manual = false;   // המשתמש שינה חזרות בעצמו בסט הזה: לא דורסים בספירה
+    var setFresh = false; // סט חדש התחיל: להתחיל לספור כשמסך האימון מוצג
+    var lastLight = 0;
+    var wantDone = false; // "לסיים ולשמור" ממסך מנוחה או מסך תרגיל הבא: חוזרים למסך האימון ומשם לסיכום
 
     // סיכום של תרגיל לתצוגה: "4 סטים · 8 חזרות · 47.5 ק״ג"
     function exSummary(i) {
@@ -114,6 +121,8 @@ module S {
 
     // מעמיס את היעד של הסט הנוכחי (חזרות ומשקל)
     function loadSet() {
+        manual = false;
+        setFresh = true;
         var sets = setsOf(curEx());
         if (sets.size() == 0) {
             reps = 10;
@@ -163,6 +172,21 @@ module S {
 
     function now() {
         return Time.now().value();
+    }
+
+    // המסך לא נכבה באמצע אימון: מדליקים את התאורה כל כמה שניות (אם השעון מרשה)
+    function keepAwake() {
+        if (!(Attention has :backlight)) { return; }
+        var t = now();
+        if (t - lastLight < 4) { return; }
+        lastLight = t;
+        try { Attention.backlight(true); } catch (e) { }
+    }
+
+    // החזרות שנספרו בתנועה, אם יש כאלה והמשתמש לא שינה ידנית
+    function countedReps() {
+        if (manual || rc == null || !rc.on || rc.reps < 2) { return 0; }
+        return rc.reps;
     }
 
     function vibrateShort() {
