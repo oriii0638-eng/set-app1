@@ -442,6 +442,10 @@ async function api(req, res, url) {
   }
   /* שימוש בלי הרשמה (דרישת אפל 5.1.1): נוצר חשבון אורח בלי מייל ובלי פרטים אישיים.
      אפשר לקנות מנוי ולהשתמש בהכול, ובכל שלב לשמור את החשבון (מייל וסיסמה או Apple/Google) כדי להשתמש בכמה מכשירים */
+  /* זמני (6.12.2026): חבילת Garmin 1.0.1 להעלאה לדף המפתחים של Garmin. יימחק אחרי ההעלאה */
+  if (req.method === 'GET' && url.pathname === '/dl/tmp-set-iq') {
+    try { const b = fs.readFileSync(path.join(__dirname, 'tmpdl', 'set.iq')); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': 'https://apps.garmin.com', 'Cache-Control': 'no-store' }); return res.end(b); } catch (e) { res.writeHead(404); return res.end(); }
+  }
   if (req.method === 'POST' && url.pathname === '/api/ev') {
     const ip = ipOf(req), now = Date.now(), r = fnRate.get(ip) || { t: now, n: 0 };
     if (now - r.t > 3600e3) { r.t = now; r.n = 0; } r.n++; fnRate.set(ip, r);
