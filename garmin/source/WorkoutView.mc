@@ -200,18 +200,37 @@ class WorkoutView extends WatchUi.View {
         } else if (S.rc != null && S.rc.on && !S.manual) {
             H.center(dc, h * 0.73, Graphics.FONT_XTINY, H.tr("סופר חזרות...", "Counting reps..."), Graphics.COLOR_DK_GRAY);
         } else {
-            H.center(dc, h * 0.73, Graphics.FONT_XTINY, touch ? H.tr("נגיעה ב- או +: חזרות", "Tap - / +: reps") : H.tr("למעלה/למטה: חזרות", "UP/DOWN: reps"), Graphics.COLOR_DK_GRAY);
+            H.center(dc, h * 0.73, Graphics.FONT_XTINY, touch ? H.tr("נגיעה בצדדים משנה חזרות", "Tap sides to change reps") : H.tr("למעלה/למטה: חזרות", "UP/DOWN: reps"), Graphics.COLOR_DK_GRAY);
         }
         H.pill(dc, h * 0.84, 0.52, H.tr("START סיימתי סט", "START = set done"));
     }
 }
 
-class WorkoutDelegate extends WatchUi.BehaviorDelegate {
+class WorkoutDelegate extends WatchUi.InputDelegate {
     var view;
 
     function initialize(v) {
-        BehaviorDelegate.initialize();
+        InputDelegate.initialize();
         view = v;
+    }
+
+    // InputDelegate ולא BehaviorDelegate: ב-BehaviorDelegate נגיעה הופכת ל-onSelect לפני ש-onTap נקרא, ואז אין מיקום
+    function onKey(evt) {
+        var k = evt.getKey();
+        if (k == WatchUi.KEY_ENTER) { return onSelect(); }
+        if (k == WatchUi.KEY_UP) { return onPreviousPage(); }
+        if (k == WatchUi.KEY_DOWN) { return onNextPage(); }
+        if (k == WatchUi.KEY_ESC) { return onBack(); }
+        if (k == WatchUi.KEY_MENU) { return onMenu(); }
+        return false;
+    }
+
+    function onSwipe(evt) {
+        var d = evt.getDirection();
+        if (d == WatchUi.SWIPE_RIGHT) { return onBack(); }
+        if (d == WatchUi.SWIPE_DOWN) { return onPreviousPage(); }
+        if (d == WatchUi.SWIPE_UP) { return onNextPage(); }
+        return false;
     }
 
     function onSelect() {

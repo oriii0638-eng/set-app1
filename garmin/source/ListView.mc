@@ -47,12 +47,30 @@ class ListView extends WatchUi.View {
     }
 }
 
-class ListDelegate extends WatchUi.BehaviorDelegate {
+class ListDelegate extends WatchUi.InputDelegate {
     var v;
 
     function initialize(view) {
-        BehaviorDelegate.initialize();
+        InputDelegate.initialize();
         v = view;
+    }
+
+    // InputDelegate ולא BehaviorDelegate: ב-BehaviorDelegate נגיעה הופכת ל-onSelect לפני ש-onTap נקרא, ואז אין מיקום
+    function onKey(evt) {
+        var k = evt.getKey();
+        if (k == WatchUi.KEY_ENTER) { return onSelect(); }
+        if (k == WatchUi.KEY_UP) { return onPreviousPage(); }
+        if (k == WatchUi.KEY_DOWN) { return onNextPage(); }
+        if (k == WatchUi.KEY_ESC) { return onBack(); }
+        return false;
+    }
+
+    function onSwipe(evt) {
+        var d = evt.getDirection();
+        if (d == WatchUi.SWIPE_RIGHT) { return onBack(); }
+        if (d == WatchUi.SWIPE_DOWN) { return onPreviousPage(); }
+        if (d == WatchUi.SWIPE_UP) { return onNextPage(); }
+        return false;
     }
 
     function onNextPage() {

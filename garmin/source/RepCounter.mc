@@ -8,9 +8,9 @@ import Toybox.Math;
 import Toybox.Sensor;
 
 class RepCounter {
-    const HZ = 8;
-    const WIN = 160;          // 20 שניות
-    const TH = 0.06;          // סף תנועה ביחידות g
+    var HZ = 8;
+    var WIN = 160;          // 20 שניות
+    var TH = 0.06;          // סף תנועה ביחידות g
 
     var on = false;
     var reps = 0;
