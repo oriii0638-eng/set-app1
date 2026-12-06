@@ -1,0 +1,6 @@
+<fonts>
+    <font id="HebXT" filename="hebxt.fnt" antialias="true"/>
+    <font id="HebS" filename="hebs.fnt" antialias="true"/>
+    <font id="HebM" filename="hebm.fnt" antialias="true"/>
+    <font id="HebL" filename="hebl.fnt" antialias="true"/>
+</fonts>

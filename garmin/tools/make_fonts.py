@@ -7,9 +7,14 @@ HEB = [chr(c) for c in range(0x05D0, 0x05EB)] + ['\u05F3', '\u05F4']
 CHARS = [chr(c) for c in range(32, 127)] + HEB + ['\u00B7']
 # הגופן הגדול משמש רק לשורת היעד ("8 x 47.5 ק״ג"): ספרות, x, נקודה ועברית
 CHARS_L = list(' 0123456789.x-+') + HEB
-SIZES = {  # מסך AMOLED 454px, ומסך Solar (MIP) 280px
-    'fenix847mm': {'HebXT': (28, 500), 'HebS': (34, 500), 'HebM': (44, 700), 'HebL': (62, 700)},
-    'fenix8solar51mm': {'HebXT': (18, 500), 'HebS': (22, 500), 'HebM': (28, 700), 'HebL': (38, 700)},
+# גודל הגופן נקבע לפי רזולוציית המסך (תיקיות resources-round-WxH שמתאימות לכל שעון ברזולוציה הזאת).
+# מסכי MIP (עד 280px) ומסכי AMOLED (360px ומעלה) מקבלים יחס מעט שונה.
+def amo(w): return {'HebXT': (round(w*.0617), 500), 'HebS': (round(w*.0749), 500), 'HebM': (round(w*.0969), 700), 'HebL': (round(w*.1366), 700)}
+def mip(w): return {'HebXT': (round(w*.0643), 500), 'HebS': (round(w*.0786), 500), 'HebM': (round(w*.1), 700), 'HebL': (round(w*.1357), 700)}
+SIZES = {
+    'round-218x218': mip(218), 'round-240x240': mip(240), 'round-260x260': mip(260), 'round-280x280': mip(280),
+    'round-360x360': amo(360), 'round-390x390': amo(390), 'round-416x416': amo(416), 'round-454x454': amo(454),
+    'round-466x466': amo(466), 'rectangle-320x360': amo(330), 'rectangle-448x486': amo(448),
 }
 def fonts(px, wt):
     return (ImageFont.truetype(os.path.join(src, f'heebo-hebrew-{wt}-normal.woff'), px),
