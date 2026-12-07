@@ -177,7 +177,7 @@ module.exports = function (db, save, send, readBody, userFor) {
      האפליקציה שולחת דופק כל דקה כשהיא פתוחה באימון. אם עברו 20 דקות בלי דופק (למשל סגרו את האפליקציה מהכרטיסיות),
      השרת שולח ל-Apple בקשה לסגור את האימון ממסך הנעילה */
   db.live = db.live || {};
-  const LIVE_IDLE = 20 * 60e3;
+  const LIVE_IDLE = 10 * 60e3; // אין דופק 10 דקות (והמנוחה לא באמצע): האפליקציה כנראה נסגרה
   function liveEndSend(host, token, st) {
     return new Promise(resolve => {
       let c; try { c = http2.connect('https://' + host); } catch (e) { return resolve({ code: 0 }); }
@@ -205,8 +205,10 @@ module.exports = function (db, save, send, readBody, userFor) {
     for (const uid of Object.keys(db.live)) {
       const L = db.live[uid];
       if (Date.now() - L.t < LIVE_IDLE) continue;
+      const restEnd = Number(L.c && L.c.restEnd) * 1000;
+      if (restEnd && Date.now() < restEnd + 3 * 60e3) continue;
       delete db.live[uid]; save();
-      if (!L.token) continue;
+      if (!L.token) { console.log('[live] idle activity ' + uid + ' but no push token, cannot end it'); continue; }
       let r = await liveEndSend(L.dev ? 'api.sandbox.push.apple.com' : 'api.push.apple.com', L.token, liveState(L.c));
       if (r.code === 400 && r.reason === 'BadDeviceToken') r = await liveEndSend(L.dev ? 'api.push.apple.com' : 'api.sandbox.push.apple.com', L.token, liveState(L.c));
       console.log('[live] ended idle activity ' + uid + ' -> ' + r.code + (r.reason ? ' ' + r.reason : ''));
