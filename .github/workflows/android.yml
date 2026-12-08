@@ -19,7 +19,7 @@ on:
         default: "1.0"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -100,3 +100,17 @@ jobs:
           name: Set-android-apk
           path: ios-app/out/*.apk
           retention-days: 30
+
+      # עותק של ה-AAB בענף play-upload, כדי שאפשר יהיה להעלות אותו ל-Play Console ישירות מהדפדפן
+      # (raw.githubusercontent.com מאפשר הורדה מדף אחר). Claude מוחק את הענף אחרי ההעלאה.
+      - name: עותק להעלאה ל-Play
+        if: hashFiles('ios-app/out/*.aab') != ''
+        run: |
+          cd out
+          git init -q -b play-upload
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          cp Set-*.aab set-latest.aab
+          git add set-latest.aab
+          git commit -qm "AAB $VCODE"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" play-upload
