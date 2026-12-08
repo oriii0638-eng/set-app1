@@ -20,7 +20,7 @@ if (!m.includes('android.hardware.camera"')) lines.push('<uses-feature android:n
 // הרשאות שהתוספים מוסיפים ולא בשימוש באנדרואיד. בלי ההסרה Google Play דורש הצהרת Health Connect והצהרת התראות מדויקות
 const health = fs.readFileSync(path.join(__dirname, 'node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml'), 'utf8');
 const remove = [...health.matchAll(/android\.permission\.health\.[A-Z0-9_]+/g)].map(x => x[0]);
-remove.push('android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_EXACT_ALARM', 'android.permission.ACTIVITY_RECOGNITION');
+remove.push('android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_EXACT_ALARM', 'android.permission.ACTIVITY_RECOGNITION', 'com.google.android.gms.permission.AD_ID');
 for (const p of new Set(remove)) if (!m.includes(`"${p}" tools:node="remove"`)) lines.push(`<uses-permission android:name="${p}" tools:node="remove" />`);
 if (lines.length) m = m.replace(/(\s*)<application/, `$1${lines.join('$1')}$1<application`);
 fs.writeFileSync(mf, m);
