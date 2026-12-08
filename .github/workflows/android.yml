@@ -17,6 +17,11 @@ on:
         description: "שם גרסה (למשל 1.0)"
         required: false
         default: "1.0"
+      play_upload:
+        description: "להעלות עותק זמני לענף play-upload (רק כש-Claude מעלה ל-Play Console)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -101,10 +106,10 @@ jobs:
           path: ios-app/out/*.apk
           retention-days: 30
 
-      # עותק של ה-AAB בענף play-upload, כדי שאפשר יהיה להעלות אותו ל-Play Console ישירות מהדפדפן
-      # (raw.githubusercontent.com מאפשר הורדה מדף אחר). Claude מוחק את הענף אחרי ההעלאה.
+      # עותק זמני של ה-AAB בענף play-upload, רק כשמריצים ידנית עם play_upload=true.
+      # (raw.githubusercontent.com מאפשר להעלות אותו ל-Play Console ישירות מהדפדפן.)
       - name: עותק להעלאה ל-Play
-        if: hashFiles('ios-app/out/*.aab') != ''
+        if: github.event.inputs.play_upload == 'true' && hashFiles('ios-app/out/*.aab') != ''
         run: |
           cd out
           git init -q -b play-upload
@@ -114,3 +119,8 @@ jobs:
           git add set-latest.aab
           git commit -qm "AAB $VCODE"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" play-upload
+
+      # בכל בנייה רגילה: מוחק את הענף הזמני play-upload אם נשאר, כדי שקובץ האפליקציה לא יישאר ציבורי
+      - name: ניקוי הענף הזמני
+        if: github.event.inputs.play_upload != 'true'
+        run: git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" --delete play-upload || true
