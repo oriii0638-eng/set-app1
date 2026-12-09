@@ -1,0 +1,102 @@
+# בונה את אפליקציית האנדרואיד של סט בענן.
+# מופעל מכל push לענף android-build, או ידנית מ-Actions ← Android build ← Run workflow.
+# הפלט (בתחתית עמוד הריצה, Artifacts):
+#   Set-android-aab: קובץ AAB חתום להעלאה ל-Google Play Console
+#   Set-android-apk: קובץ APK להתקנה ישירה על טלפון לבדיקה
+# סודות נדרשים (Settings ← Secrets and variables ← Actions):
+#   ANDROID_KEYSTORE_B64   קובץ מפתח ההעלאה (jks) ב-base64
+#   ANDROID_KEYSTORE_PASS  הסיסמה של המפתח
+name: Android build
+
+on:
+  push:
+    branches: [android-build]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "שם גרסה (למשל 1.0)"
+        required: false
+        default: "1.0"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios-app
+    env:
+      VCODE: ${{ github.run_number }}
+      VNAME: ${{ github.event.inputs.version_name || '1.0' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+
+      - name: התקנת חבילות
+        run: npm install --no-audit --no-fund
+
+      - name: יצירת פרויקט אנדרואיד
+        run: |
+          rm -rf android
+          npx cap add android
+
+      - name: אייקון ומסך פתיחה
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#FFFFFF' --iconBackgroundColorDark '#FFFFFF' --splashBackgroundColor '#000000' --splashBackgroundColorDark '#000000'
+
+      - name: סנכרון והכנה
+        run: |
+          npx cap sync android
+          node android-prep.js "$VCODE" "$VNAME"
+
+      - name: בנייה
+        working-directory: ios-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease assembleRelease
+
+      - name: חתימה
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          mkdir -p out
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::warning::חסרים הסודות ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASS. הקבצים לא חתומים ואי אפשר להעלות אותם ל-Google Play."
+            cp android/app/build/outputs/bundle/release/app-release.aab "out/Set-$VCODE-unsigned.aab"
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$RUNNER_TEMP/upload.jks" -storepass "$KS_PASS" \
+            -signedjar "out/Set-$VCODE.aab" android/app/build/outputs/bundle/release/app-release.aab upload
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/upload.jks" --ks-pass "pass:$KS_PASS" --ks-key-alias upload --out "out/Set-$VCODE.apk" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$RUNNER_TEMP/upload.jks"
+          echo "### ✓ גרסה $VNAME (versionCode $VCODE) מוכנה" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Set-android-aab
+          path: ios-app/out/*.aab
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v5
+        if: hashFiles('ios-app/out/*.apk') != ''
+        with:
+          name: Set-android-apk
+          path: ios-app/out/*.apk
+          retention-days: 30

@@ -134,7 +134,7 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
       /* אתגרי וי של שילי: אתגר הרגל שכולם רואים במסך האתגרים ומצטרפים אליו בלחיצה */
       const gchLive = g => !g.end || g.end > Date.now();
       if (req.method === 'GET' && p === '/api/social/gch') {
-        const L = Object.values(db.gch).filter(gchLive).sort((a, z) => z.created - a.created).map(g => ({ id: g.id, t: g.t, days: g.days, start: g.start, end: g.end }));
+        const L = Object.values(db.gch).filter(gchLive).sort((a, z) => z.created - a.created).map(g => ({ id: g.id, t: g.t, days: g.days, start: g.start, end: g.end, items: g.items || [] }));
         send(res, 200, { list: L, label: CHAL_LABEL, can: canChal(me) }); return true;
       }
       if (req.method !== 'POST') { send(res, 405, { error: 'x' }); return true; }
@@ -143,12 +143,19 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
         if (!canChal(me)) { send(res, 403, { error: 'אין הרשאה ליצור אתגר' }); return true; }
         const t = String(b.t || '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
         if (t.length < 2) { send(res, 400, { error: 'כתבי מה האתגר' }); return true; }
+        /* משימות באתגר: וי ידני, או מדד שנמדד לבד (צעדים, אימון, שינה, חלבון) */
+        const LIM = { steps: [1000, 50000, 500], workout: [1, 3, 1], sleep: [4, 10, 0.5], protein: [20, 300, 5] };
+        const items = (Array.isArray(b.items) ? b.items : []).slice(0, 8).map(x => {
+          const k = LIM[x && x.k] ? x.k : 'manual', it = { t: String((x && x.t) || '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40), k };
+          if (k !== 'manual') { const [lo, hi, st] = LIM[k]; it.n = Math.min(hi, Math.max(lo, Math.round((Number(x.n) || lo) / st) * st)); }
+          return it;
+        }).filter(x => x.t.length >= 2);
         if (Object.values(db.gch).filter(gchLive).length >= 10) { send(res, 400, { error: 'אפשר עד 10 אתגרים פעילים' }); return true; }
         const days = [0, 1, 7, 14, 30].includes(Number(b.days)) ? Number(b.days) : 7, id = require('crypto').randomBytes(6).toString('hex');
         /* אתגר של יום נגמר בחצות לפי שעון ישראל, השאר אחרי מספר הימים */
         let end = 0;
         if (days) { const now = Date.now(), il0 = new Date(new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })), midnight = new Date(il0); midnight.setHours(24, 0, 0, 0); end = now - (now % 1000) + (midnight - il0) + (days - 1) * 864e5; }
-        db.gch[id] = { id, t, days, start: Date.now(), end, owner: me.id, created: Date.now() };
+        db.gch[id] = { id, t, days, items, start: Date.now(), end, owner: me.id, created: Date.now() };
         save(); send(res, 200, { ok: true, id }); return true;
       }
       if (p === '/api/social/gch/del') {

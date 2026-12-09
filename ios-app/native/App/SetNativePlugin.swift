@@ -5,6 +5,7 @@ import HealthKit
 import WidgetKit
 import ActivityKit
 import WatchConnectivity
+import AppTrackingTransparency
 
 // יכולות native של סט: שמירת אימון ב-Apple Health, אימון פעיל במסך הנעילה, ונתונים לווידג'ט
 @objc(SetNativePlugin)
@@ -19,7 +20,8 @@ public class SetNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "widgetSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "watchInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "watchPair", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "startWatchWorkout", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "startWatchWorkout", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestTracking", returnType: CAPPluginReturnPromise)
     ]
     static let appGroup = "group.com.setapp.workout"
     private let store = HKHealthStore()
@@ -28,6 +30,28 @@ public class SetNativePlugin: CAPPlugin, CAPBridgedPlugin {
     override public func load() {
         NotificationCenter.default.addObserver(self, selector: #selector(appWillTerminate), name: UIApplication.willTerminateNotification, object: nil)
         WatchLink.shared.activate()
+    }
+
+    // ---------- ATT (שקיפות מעקב של אפל) ----------
+    // מציג פעם אחת את בקשת המעקב של אפל (לקמפיינים של Meta). אחרי תשובה אפל לא מציגה אותה שוב
+    @objc func requestTracking(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let cur = ATTrackingManager.trackingAuthorizationStatus
+            guard cur == .notDetermined else { call.resolve(["status": Self.attName(cur), "asked": false]); return }
+            // הבקשה מוצגת רק כשהאפליקציה פעילה (לא כשהודעה אחרת של המערכת פתוחה)
+            guard UIApplication.shared.applicationState == .active else { call.resolve(["status": "notDetermined", "asked": false]); return }
+            ATTrackingManager.requestTrackingAuthorization { st in
+                call.resolve(["status": Self.attName(st), "asked": st != .notDetermined])
+            }
+        }
+    }
+    static func attName(_ s: ATTrackingManager.AuthorizationStatus) -> String {
+        switch s {
+        case .authorized: return "authorized"
+        case .denied: return "denied"
+        case .restricted: return "restricted"
+        default: return "notDetermined"
+        }
     }
 
     // ---------- Apple Watch ----------

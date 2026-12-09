@@ -139,7 +139,21 @@ module.exports = function (db, save, send, readBody, userFor) {
         }
       }
       if (!rec || !rec.subs || !rec.subs.length || rec.last === n.d || n.h < (rec.hour == null ? 17 : rec.hour)) continue;
-      const t = todays(uid, n.d); if (!t) continue;
+      const t = todays(uid, n.d);
+      if (!t) {
+        /* החזרה (5.12.2026): 3 ימים ויותר בלי אימון, לכל היותר פעם בשבוע */
+        const tr = parse('trainees/' + uid), ss = (tr && Array.isArray(tr.sessions)) ? tr.sessions : [];
+        if (!tr || !tr.profile || (rec.nudge && n.d - rec.nudge < 7)) continue;
+        const lastD = ss.length ? Math.max.apply(null, ss.map(s => dayOf(s.date || 0))) : null;
+        if (lastD === null || n.d - lastD < 3) continue;
+        rec.nudge = n.d; rec.last = n.d; save();
+        const gap = n.d - lastD, nm = tr.profile.name && tr.profile.name !== 'מתאמן' ? tr.profile.name + ', ' : '';
+        const msg = { title: 'סט · ' + nm + 'מחכים לך 💪', body: (gap >= 7 ? 'עבר שבוע מהאימון האחרון. ' : gap + ' ימים בלי אימון. ') + 'אימון קצר של 20 דקות שומר על הרצף. בוא נחזור?', url: '/' };
+        const keep = [];
+        for (const sb of rec.subs) { const code = await sendPush(sb, msg); if (code !== 404 && code !== 410) keep.push(sb); }
+        rec.subs = keep; save();
+        continue;
+      }
       rec.last = n.d; save();
       const msg = { title: 'סט · יש לך אימון היום', body: (t.name ? t.name + '. ' : '') + 'בוא נעשה את זה! הכול מחכה לך באפליקציה.', url: '/' };
       const keep = [];
@@ -163,7 +177,7 @@ module.exports = function (db, save, send, readBody, userFor) {
      האפליקציה שולחת דופק כל דקה כשהיא פתוחה באימון. אם עברו 20 דקות בלי דופק (למשל סגרו את האפליקציה מהכרטיסיות),
      השרת שולח ל-Apple בקשה לסגור את האימון ממסך הנעילה */
   db.live = db.live || {};
-  const LIVE_IDLE = 20 * 60e3;
+  const LIVE_IDLE = 10 * 60e3; // אין דופק 10 דקות (והמנוחה לא באמצע): האפליקציה כנראה נסגרה
   function liveEndSend(host, token, st) {
     return new Promise(resolve => {
       let c; try { c = http2.connect('https://' + host); } catch (e) { return resolve({ code: 0 }); }
@@ -191,8 +205,10 @@ module.exports = function (db, save, send, readBody, userFor) {
     for (const uid of Object.keys(db.live)) {
       const L = db.live[uid];
       if (Date.now() - L.t < LIVE_IDLE) continue;
+      const restEnd = Number(L.c && L.c.restEnd) * 1000;
+      if (restEnd && Date.now() < restEnd + 3 * 60e3) continue;
       delete db.live[uid]; save();
-      if (!L.token) continue;
+      if (!L.token) { console.log('[live] idle activity ' + uid + ' but no push token, cannot end it'); continue; }
       let r = await liveEndSend(L.dev ? 'api.sandbox.push.apple.com' : 'api.push.apple.com', L.token, liveState(L.c));
       if (r.code === 400 && r.reason === 'BadDeviceToken') r = await liveEndSend(L.dev ? 'api.push.apple.com' : 'api.sandbox.push.apple.com', L.token, liveState(L.c));
       console.log('[live] ended idle activity ' + uid + ' -> ' + r.code + (r.reason ? ' ' + r.reason : ''));
@@ -232,9 +248,10 @@ module.exports = function (db, save, send, readBody, userFor) {
     if (req.method === 'POST' && url.pathname === '/api/push/live/beat') {
       const b = await readBody(req), L = db.live[me.id] || {};
       const id = String(b.id || '').slice(0, 40);
-      if (L.id !== id) { delete L.token; }
+      if (L.id !== id) { delete L.token; delete L.warned; console.log('[live] new activity ' + me.id + ' ' + id); }
       L.id = id; L.t = Date.now();
-      if (/^[0-9a-f]{20,400}$/.test(String(b.token || ''))) L.token = String(b.token);
+      if (/^[0-9a-f]{20,400}$/.test(String(b.token || ''))) { if (L.token !== String(b.token)) console.log('[live] token received ' + me.id + ' ' + id); L.token = String(b.token); }
+      else if (!L.warned) { L.warned = 1; console.log('[live] beat without token ' + me.id + ' ' + id); }
       if (b.c && typeof b.c === 'object') L.c = b.c;
       const sub = (db.push[me.id] && db.push[me.id].subs || []).find(x => x.apns); if (sub) L.dev = !!sub.dev;
       db.live[me.id] = L; send(res, 200, { ok: true }); return true;

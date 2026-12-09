@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import FBSDKCoreKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,7 +8,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // Meta (Facebook) SDK: אירועי התקנה ופתיחה לקמפיינים של התקנות אפליקציה
+        if AppDelegate.metaReady {
+            ApplicationDelegate.shared.application(application, didFinishLaunchingWithOptions: launchOptions)
+        }
         return true
     }
 
@@ -26,7 +30,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+        // באפליקציה עם Scenes אפל לא קוראת לפונקציה הזו; הקריאה בפועל נמצאת ב-SceneDelegate.sceneDidBecomeActive
+        AppDelegate.metaActivate()
+    }
+
+    /// ה-SDK של Meta מופעל רק כשיש Client Token אמיתי ב-Info.plist (בלעדיו ה-SDK לא שולח אירועים)
+    static var metaReady: Bool {
+        let t = Bundle.main.object(forInfoDictionaryKey: "FacebookClientToken") as? String ?? ""
+        return !t.isEmpty && !t.contains("PENDING")
+    }
+
+    /// fb_mobile_activate_app: פעם אחת בכל פעם שהאפליקציה עוברת לחזית
+    private static var lastActivate = Date.distantPast
+    static func metaActivate() {
+        guard metaReady, Date().timeIntervalSince(lastActivate) > 1 else { return }
+        lastActivate = Date()
+        AppEvents.shared.activateApp()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
