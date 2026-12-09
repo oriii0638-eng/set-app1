@@ -140,11 +140,19 @@ public class SetNativePlugin: CAPPlugin, CAPBridgedPlugin {
         Task {
             for a in Activity<SetActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
             do {
-                _ = try Activity<SetActivityAttributes>.request(
-                    attributes: SetActivityAttributes(id: id),
-                    content: ActivityContent(state: st, staleDate: Date().addingTimeInterval(4 * 3600)),
-                    pushType: nil)
+                // pushType .token: אפל נותנת טוקן, והשרת יכול לסגור את האימון מהאי הדינמי גם כשהאפליקציה נמחקה מהכרטיסיות
+                let attrs = SetActivityAttributes(id: id)
+                let content = ActivityContent(state: st, staleDate: Date().addingTimeInterval(4 * 3600))
+                let act: Activity<SetActivityAttributes>
+                do { act = try Activity<SetActivityAttributes>.request(attributes: attrs, content: content, pushType: .token) }
+                catch { act = try Activity<SetActivityAttributes>.request(attributes: attrs, content: content, pushType: nil) } // בלי push: לפחות שהאימון יופיע
                 call.resolve(["started": true])
+                Task { [weak self] in
+                    for await data in act.pushTokenUpdates {
+                        let hex = data.map { String(format: "%02x", $0) }.joined()
+                        self?.notifyListeners("liveToken", data: ["id": id, "token": hex])
+                    }
+                }
             } catch {
                 call.reject(error.localizedDescription)
             }
