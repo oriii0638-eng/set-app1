@@ -1250,7 +1250,7 @@ function barcodeLookup(c) {
     r.on('error', () => done(undefined)); r.setTimeout(8000, () => r.destroy());
   });
 }
-const STATIC = { '/terms': ['text/html; charset=utf-8', 'terms.html'], '/terms.html': ['text/html; charset=utf-8', 'terms.html'], '/privacy': ['text/html; charset=utf-8', 'privacy.html'], '/accessibility': ['text/html; charset=utf-8', 'accessibility.html'], '/accessibility.html': ['text/html; charset=utf-8', 'accessibility.html'], '/privacy.html': ['text/html; charset=utf-8', 'privacy.html'], '/sw.js': ['application/javascript; charset=utf-8', 'sw.js'], '/manifest.webmanifest': ['application/manifest+json; charset=utf-8', 'manifest.webmanifest'], '/icon-192.png': ['image/png', 'icon-192.png'], '/icon-300.png': ['image/png', 'icon-300.png'], '/icon-512.png': ['image/png', 'icon-512.png'] };
+const STATIC = { '/get': ['text/html; charset=utf-8', 'get.html'], '/download': ['text/html; charset=utf-8', 'get.html'], '/terms': ['text/html; charset=utf-8', 'terms.html'], '/terms.html': ['text/html; charset=utf-8', 'terms.html'], '/privacy': ['text/html; charset=utf-8', 'privacy.html'], '/accessibility': ['text/html; charset=utf-8', 'accessibility.html'], '/accessibility.html': ['text/html; charset=utf-8', 'accessibility.html'], '/privacy.html': ['text/html; charset=utf-8', 'privacy.html'], '/sw.js': ['application/javascript; charset=utf-8', 'sw.js'], '/manifest.webmanifest': ['application/manifest+json; charset=utf-8', 'manifest.webmanifest'], '/icon-192.png': ['image/png', 'icon-192.png'], '/icon-300.png': ['image/png', 'icon-300.png'], '/icon-512.png': ['image/png', 'icon-512.png'] };
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
