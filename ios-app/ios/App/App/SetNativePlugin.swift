@@ -5,6 +5,7 @@ import HealthKit
 import WidgetKit
 import ActivityKit
 import WatchConnectivity
+import AppTrackingTransparency
 
 // יכולות native של סט: שמירת אימון ב-Apple Health, אימון פעיל במסך הנעילה, ונתונים לווידג'ט
 @objc(SetNativePlugin)
@@ -19,19 +20,38 @@ public class SetNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "widgetSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "watchInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "watchPair", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "startWatchWorkout", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "startWatchWorkout", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestTracking", returnType: CAPPluginReturnPromise)
     ]
     static let appGroup = "group.com.setapp.workout"
     private let store = HKHealthStore()
-    private var bgTask: UIBackgroundTaskIdentifier = .invalid
 
     // סגירת האפליקציה מהמסך של האפליקציות הפתוחות: מורידים את האימון ממסך הנעילה
     override public func load() {
         NotificationCenter.default.addObserver(self, selector: #selector(appWillTerminate), name: UIApplication.willTerminateNotification, object: nil)
-        // אחרי יציאה מהאפליקציה מבקשים מ-iOS עוד כחצי דקה ריצה ברקע, כדי שאם סוגרים אותה מהכרטיסיות בזמן הזה נקבל על זה הודעה וננקה
-        NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(endBgTask), name: UIApplication.willEnterForegroundNotification, object: nil)
         WatchLink.shared.activate()
+    }
+
+    // ---------- ATT (שקיפות מעקב של אפל) ----------
+    // מציג פעם אחת את בקשת המעקב של אפל (לקמפיינים של Meta). אחרי תשובה אפל לא מציגה אותה שוב
+    @objc func requestTracking(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let cur = ATTrackingManager.trackingAuthorizationStatus
+            guard cur == .notDetermined else { call.resolve(["status": Self.attName(cur), "asked": false]); return }
+            // הבקשה מוצגת רק כשהאפליקציה פעילה (לא כשהודעה אחרת של המערכת פתוחה)
+            guard UIApplication.shared.applicationState == .active else { call.resolve(["status": "notDetermined", "asked": false]); return }
+            ATTrackingManager.requestTrackingAuthorization { st in
+                call.resolve(["status": Self.attName(st), "asked": st != .notDetermined])
+            }
+        }
+    }
+    static func attName(_ s: ATTrackingManager.AuthorizationStatus) -> String {
+        switch s {
+        case .authorized: return "authorized"
+        case .denied: return "denied"
+        case .restricted: return "restricted"
+        default: return "notDetermined"
+        }
     }
 
     // ---------- Apple Watch ----------
@@ -65,18 +85,7 @@ public class SetNativePlugin: CAPPlugin, CAPBridgedPlugin {
         conf.locationType = .indoor
         store.startWatchApp(with: conf) { ok, _ in call.resolve(["started": ok]) }
     }
-    @objc func appDidEnterBackground() {
-        endBgTask()
-        bgTask = UIApplication.shared.beginBackgroundTask(withName: "set-close") { [weak self] in self?.endBgTask() }
-    }
-    @objc func endBgTask() {
-        guard bgTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(bgTask); bgTask = .invalid
-    }
     @objc func appWillTerminate() {
-        // הווידג'ט במסך הבית עובר למצב "פתח את סט" עד שפותחים שוב את האפליקציה
-        UserDefaults(suiteName: SetNativePlugin.appGroup)?.set("{\"closed\":true}", forKey: "today")
-        WidgetCenter.shared.reloadAllTimelines()
         guard #available(iOS 16.2, *) else { return }
         let done = DispatchSemaphore(value: 0)
         Task.detached {
@@ -131,18 +140,11 @@ public class SetNativePlugin: CAPPlugin, CAPBridgedPlugin {
         Task {
             for a in Activity<SetActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
             do {
-                // pushType .token: השרת יכול לסגור את האימון ממסך הנעילה אם האפליקציה נסגרה ולא היתה פעילות 20 דקות
-                let act = try Activity<SetActivityAttributes>.request(
+                _ = try Activity<SetActivityAttributes>.request(
                     attributes: SetActivityAttributes(id: id),
                     content: ActivityContent(state: st, staleDate: Date().addingTimeInterval(4 * 3600)),
-                    pushType: .token)
+                    pushType: nil)
                 call.resolve(["started": true])
-                Task { [weak self] in
-                    for await t in act.pushTokenUpdates {
-                        let hex = t.map { String(format: "%02x", $0) }.joined()
-                        self?.notifyListeners("liveToken", data: ["id": id, "token": hex])
-                    }
-                }
             } catch {
                 call.reject(error.localizedDescription)
             }

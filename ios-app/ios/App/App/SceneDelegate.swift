@@ -27,6 +27,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         web.load(URLRequest(url: url))
     }
 
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AppDelegate.metaActivate()
+    }
+
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
