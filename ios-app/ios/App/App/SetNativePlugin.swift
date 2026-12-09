@@ -6,6 +6,7 @@ import WidgetKit
 import ActivityKit
 import WatchConnectivity
 import AppTrackingTransparency
+import FBSDKCoreKit
 
 // יכולות native של סט: שמירת אימון ב-Apple Health, אימון פעיל במסך הנעילה, ונתונים לווידג'ט
 @objc(SetNativePlugin)
@@ -21,7 +22,8 @@ public class SetNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "watchInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "watchPair", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startWatchWorkout", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "requestTracking", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "requestTracking", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "metaDiag", returnType: CAPPluginReturnPromise)
     ]
     static let appGroup = "group.com.setapp.workout"
     private let store = HKHealthStore()
@@ -43,6 +45,26 @@ public class SetNativePlugin: CAPPlugin, CAPBridgedPlugin {
             ATTrackingManager.requestTrackingAuthorization { st in
                 call.resolve(["status": Self.attName(st), "asked": st != .notDetermined])
             }
+        }
+    }
+    // אבחון ה-SDK של Meta: מצב ההגדרות, ושליחת אירוע בדיקה ו-flush
+    @objc func metaDiag(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let st = Settings.shared
+            let tok = st.clientToken ?? ""
+            if AppDelegate.metaReady {
+                AppEvents.shared.logEvent(AppEvents.Name("set_diag"))
+                AppEvents.shared.flush()
+            }
+            call.resolve([
+                "ready": AppDelegate.metaReady,
+                "appID": st.appID ?? "",
+                "tok": String(tok.prefix(4)) + "…" + String(tok.count),
+                "autoLog": st.isAutoLogAppEventsEnabled,
+                "sdk": st.sdkVersion,
+                "att": Self.attName(ATTrackingManager.trackingAuthorizationStatus),
+                "ver": (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") + "(" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") + ")"
+            ])
         }
     }
     static func attName(_ s: ATTrackingManager.AuthorizationStatus) -> String {
