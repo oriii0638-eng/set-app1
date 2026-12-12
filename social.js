@@ -24,7 +24,7 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
   /* הדמות והרמה של כל משתתף, להצגה בטבלאות */
   const lvlOf = require('./coins.js').levelOf;
   /* כל התחרויות שבועיות (מתאפסות ביום ראשון). בתחילת כל שבוע, שלושת הראשונים בכל טבלה מקבלים מטבעות */
-  const weekNum = require('./coins.js').weekNum, PRIZES = [1000, 300, 100], WEEKLY = ['xp', 'week', 'steps'];
+  const weekNum = require('./coins.js').weekNum, PRIZES = [1000, 300, 100], WEEKLY = ['xp', 'steps'];
   const xpWeek = (id, w) => { const u = byId(id); w = w == null ? weekNum() : w; return u && u.xpw && u.xpw.w === w ? u.xpw.n : 0; };
   /* ערך של שבוע שעבר: מהנתונים הנוכחיים אם עוד לא התעדכנו, או מהעותק ששמרנו כשהתחיל שבוע חדש */
   function lastVal(kind, id, wsLast, wnLast) {
@@ -112,6 +112,7 @@ module.exports = function (db, save, send, readBody, userFor, normName, notify) 
         let rows;
         if (scope === 'all') rows = Object.keys(db.social).filter(id => db.social[id].join && byId(id)).map(id => ({ id, name: nick(byId(id)), value: val(id) }));
         else rows = [me.id].concat(friendsOf(me.id)).filter(id => byId(id)).map(id => ({ id, name: id === me.id ? nick(me) : byId(id).name, value: val(id) }));
+        if (kind !== 'streak' && kind !== 'month') rows = rows.filter(x => x.value > 0);
         rank(rows);
         const mine = rows.find(x => x.id === me.id);
         send(res, 200, { rows: rows.slice(0, 5).map(x => Object.assign({ rank: x.rank, name: x.name, value: x.value, me: x.id === me.id }, look(x.id))), me: mine ? Object.assign({ rank: mine.rank, value: mine.value }, look(me.id)) : null, total: rows.length }); return true;
