@@ -5,7 +5,7 @@ const TZ = 'Asia/Jerusalem';
 const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
 
-module.exports = function (db, save, send, readBody, userFor) {
+module.exports = function (db, save, send, readBody, userFor, paidOk) {
   db.push = db.push || {};
   if (!db.vapid) {
     const kp = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -124,8 +124,41 @@ module.exports = function (db, save, send, readBody, userFor) {
     if (tr && (tr.sessions || []).some(s => s.sk === d)) return null;
     return { name: en.prog && en.prog.name ? en.prog.name : '' };
   }
+
+  /* ---------- משיכה חזרה: מי שהוריד ולא התחיל מנוי (5 בלי ניסיון/מנוי/מתנה), כולל מי שעשה אימון חינם אחד ----------
+     לכל היותר 3 הודעות בסך הכול: אחרי יום, אחרי 3 ימים נוספים, ואחרי 4 ימים נוספים. רק בין 17:00 ל-21:00, לא בשבת.
+     מי שהתחיל ניסיון או מנוי, או כיבה "הודעות על מבצעים", לא מקבל. */
+  const WB_GAPS = [1, 3, 4];   // ימים מההרשמה, ואז בין הודעות
+  function wbMsg(stage, sessions, name) {
+    const nm = name && name !== 'מתאמן' ? name + ', ' : '';
+    if (stage === 0) return sessions > 0
+      ? { title: 'סט · אימון ראשון בוצע 🔥', body: nm + 'עשית את הצעד הכי קשה. שבועיים חינם ממשיכים את הרצף: כל האימונים, התזונה והמעקב, בלי התחייבות.' }
+      : { title: 'סט · האימון הראשון שלך מחכה 💪', body: nm + 'בנינו לך תוכנית אישית. שבועיים חינם, אפשר לבטל בכל רגע. בוא נתחיל?' };
+    if (stage === 1) return { title: 'סט · שבועיים על חשבוננו 🎁', body: 'אימונים, תפריט תזונה, עוזר חכם וחברים. 14 יום בלי תשלום, וביטול בלחיצה. רק צריך להתחיל.' };
+    return { title: 'סט · המנוי השנתי במחיר מוזל ⚡', body: '249.90 ₪ לשנה במקום 418.80 ₪, חיסכון של 40%. וגם שבועיים חינם בהתחלה.' };
+  }
+  async function winback(n) {
+    if (n.dow === 6 || n.h < 17 || n.h > 20) return;
+    for (const uid in db.push) {
+      const rec = db.push[uid], u = db.users && db.users[uid];
+      if (!rec || !rec.subs || !rec.subs.length || rec.nopromo || !u || u.role !== 'trainee' || u.guest) continue;
+      if (typeof paidOk === 'function' && paidOk(u)) continue;
+      const w = rec.wb = rec.wb || { n: 0, last: 0 };
+      if (w.n >= WB_GAPS.length || rec.last === n.d) continue;
+      const since = w.n === 0 ? dayOf(u.created || 0) : w.last;
+      if (n.d - since < WB_GAPS[w.n]) continue;
+      const tr = parse('trainees/' + uid), ses = (tr && Array.isArray(tr.sessions)) ? tr.sessions.length : 0;
+      const msg = Object.assign({ url: '/', kind: 'winback' + w.n }, wbMsg(w.n, ses, tr && tr.profile && tr.profile.name));
+      w.n++; w.last = n.d; rec.last = n.d; save();
+      const keep = [];
+      for (const sb of rec.subs) { const code = await sendPush(sb, msg); if (code !== 404 && code !== 410) keep.push(sb); }
+      rec.subs = keep; save();
+      console.log('[winback] sent stage ' + (w.n - 1) + ' to ' + uid);
+    }
+  }
   async function tick() {
     const n = nowIL();
+    await winback(n).catch(e => console.log('[winback] ' + e.message));
     for (const uid in db.push) {
       const rec = db.push[uid];
       if (rec && rec.subs && rec.subs.length && n.dow === 5 && n.h >= 11 && rec.wlast !== n.d) {
@@ -221,7 +254,11 @@ module.exports = function (db, save, send, readBody, userFor) {
     const me = userFor(req); if (!me) { send(res, 401, { error: 'login' }); return true; }
     if (req.method === 'GET' && url.pathname === '/api/push/state') {
       const r = db.push[me.id];
-      send(res, 200, { key: b64u(pubRaw), on: !!(r && r.subs && r.subs.length), native: !!(r && r.subs && r.subs.some(x => x.apns)), apns: APNS.on, hour: r && r.hour != null ? r.hour : 17 }); return true;
+      send(res, 200, { key: b64u(pubRaw), on: !!(r && r.subs && r.subs.length), native: !!(r && r.subs && r.subs.some(x => x.apns)), apns: APNS.on, hour: r && r.hour != null ? r.hour : 17, promo: !(r && r.nopromo) }); return true;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/push/promo') {
+      const b = await readBody(req), r = db.push[me.id] = db.push[me.id] || { subs: [], hour: 17 };
+      r.nopromo = b.on === false; save(); send(res, 200, { ok: true, promo: !r.nopromo }); return true;
     }
     if (req.method === 'POST' && url.pathname === '/api/push/apns') {
       const b = await readBody(req), t = String(b.token || '').replace(/[^0-9a-fA-F]/g, '');
