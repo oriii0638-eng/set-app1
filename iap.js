@@ -8,6 +8,12 @@ const PRODUCTS = { 'com.setapp.workout.monthly': 'sub', 'com.setapp.workout.year
 // Apple Root CA - G3, SHA-256 (מתוך רשימת אישורי השורש של Apple)
 const APPLE_ROOT_FP = '63:34:3A:BF:B8:9A:6A:03:EB:B5:7E:9B:3F:5F:A7:BE:7C:4F:5C:75:6F:30:17:B3:A8:C4:88:C3:65:3E:91:79';
 const b64u = s => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+/* סימוני Apple בתוך האישורים (DER של ה-OID): אישור חתימה של App Store ואישור הביניים WWDR.
+   בלי הבדיקה הזו כל אישור אחר של Apple (למשל Apple Pay) שמגיע לאותו שורש היה יכול לחתום על רכישה מזויפת */
+const OID_LEAF = Buffer.from('060a2a864886f76364060b01', 'hex');   // 1.2.840.113635.100.6.11.1
+const OID_MID = Buffer.from('060a2a864886f76364060201', 'hex');   // 1.2.840.113635.100.6.2.1
+const hasOid = (cert, oid) => cert.raw.includes(oid);
+const validAt = (cert, t) => t >= Date.parse(cert.validFrom) && t <= Date.parse(cert.validTo);
 
 function verifyJws(jws, rootFp) {
   const p = String(jws || '').split('.');
@@ -23,7 +29,12 @@ function verifyJws(jws, rootFp) {
   if (!root.verify(root.publicKey)) throw new Error('bad root');
   const ok = crypto.verify('sha256', Buffer.from(p[0] + '.' + p[1]), { key: certs[0].publicKey, dsaEncoding: 'ieee-p1363' }, b64u(p[2]));
   if (!ok) throw new Error('bad signature');
-  return JSON.parse(b64u(p[1]).toString('utf8'));
+  if (!hasOid(certs[0], OID_LEAF)) throw new Error('leaf not App Store');
+  if (certs.length < 3 || !hasOid(certs[1], OID_MID)) throw new Error('intermediate not WWDR');
+  const pay = JSON.parse(b64u(p[1]).toString('utf8'));
+  const at = Number(pay.signedDate) || Date.now();
+  if (!certs.every(c => validAt(c, at))) throw new Error('cert expired');
+  return pay;
 }
 // UUID קבוע לכל משתמש. נשלח ל-Apple כ-appAccountToken כדי לקשור רכישה לחשבון
 function tokenOf(uid) {
@@ -38,7 +49,9 @@ function check(tx) {
   return PRODUCTS[tx.productId];
 }
 function apply(db, u, kind, tx) {
-  const exp = tx.revocationDate ? 0 : Number(tx.expiresDate || 0);
+  let exp = tx.revocationDate ? 0 : Number(tx.expiresDate || 0);
+  /* רכישת בדיקה (Sandbox / TestFlight) לא עולה כסף: נותנים גישה לכל היותר לשבוע. בודקי App Review עדיין נכנסים */
+  if (tx.store !== 'google' && tx.environment !== 'Production') exp = Math.min(exp, Date.now() + 7 * 86400e3);
   if (kind === 'sub') u.subUntil = exp;
   else { u.coachUntil = exp; u.coachOk = exp > Date.now(); }
   u.iap = u.iap || {}; u.iap[kind] = { otid: tx.originalTransactionId, exp, env: tx.environment };
