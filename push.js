@@ -233,10 +233,20 @@ module.exports = function (db, save, send, readBody, userFor, paidOk) {
     c = c || {}; const s = k => String(c[k] == null ? '' : c[k]).slice(0, 80);
     return { name: s('name'), ex: s('ex'), set: s('set'), load: s('load'), mode: 'pause', restEnd: 0, start: Number(c.start) || Math.floor(Date.now() / 1000), done: s('done') };
   }
+  /* האי הדינמי כבוי זמנית (LIVE_ACTIVITY=1 בסביבה מחזיר אותו): השרת סוגר מיד כל אי שהוא שומע עליו */
+  const LIVE_OFF = process.env.LIVE_ACTIVITY !== '1';
+  /* סגירה מיידית דרך Apple, עובדת גם כשהאפליקציה נמחקה מהכרטיסיות */
+  async function liveEndNow(uid, L, why) {
+    if (!L || !L.token || !APNS.on) return;
+    let r = await liveEndSend(L.dev ? 'api.sandbox.push.apple.com' : 'api.push.apple.com', L.token, liveState(L.c));
+    if (r.code === 400 && r.reason === 'BadDeviceToken') r = await liveEndSend(L.dev ? 'api.push.apple.com' : 'api.sandbox.push.apple.com', L.token, liveState(L.c));
+    console.log('[live] ended (' + why + ') ' + uid + ' -> ' + r.code + (r.reason ? ' ' + r.reason : ''));
+  }
   async function liveTick() {
     if (!APNS.on) return;
     for (const uid of Object.keys(db.live)) {
       const L = db.live[uid];
+      if (LIVE_OFF) { if (L.token) { delete db.live[uid]; save(); await liveEndNow(uid, L, 'disabled'); } else if (Date.now() - L.t > LIVE_IDLE) { delete db.live[uid]; save(); } continue; }
       if (Date.now() - L.t < LIVE_IDLE) continue;
       const restEnd = Number(L.c && L.c.restEnd) * 1000;
       if (restEnd && Date.now() < restEnd + 3 * 60e3) continue;
@@ -248,6 +258,7 @@ module.exports = function (db, save, send, readBody, userFor, paidOk) {
     }
   }
   setInterval(() => { liveTick().catch(() => {}); }, 60e3);
+  setTimeout(() => { liveTick().catch(() => {}); }, 15000);
 
   async function handle(req, res, url) {
     if (!url.pathname.startsWith('/api/push')) return false;
@@ -291,9 +302,11 @@ module.exports = function (db, save, send, readBody, userFor, paidOk) {
       else if (!L.warned) { L.warned = 1; console.log('[live] beat without token ' + me.id + ' ' + id); }
       if (b.c && typeof b.c === 'object') L.c = b.c;
       const sub = (db.push[me.id] && db.push[me.id].subs || []).find(x => x.apns); if (sub) L.dev = !!sub.dev;
-      db.live[me.id] = L; send(res, 200, { ok: true }); return true;
+      db.live[me.id] = L; send(res, 200, { ok: true });
+      if (LIVE_OFF && L.token) { delete db.live[me.id]; save(); liveEndNow(me.id, L, 'disabled').catch(() => {}); }
+      return true;
     }
-    if (req.method === 'POST' && url.pathname === '/api/push/live/end') { delete db.live[me.id]; send(res, 200, { ok: true }); return true; }
+    if (req.method === 'POST' && url.pathname === '/api/push/live/end') { const L = db.live[me.id]; delete db.live[me.id]; save(); send(res, 200, { ok: true }); liveEndNow(me.id, L, 'app').catch(() => {}); return true; }
     if (req.method === 'POST' && url.pathname === '/api/push/off') { delete db.push[me.id]; save(); send(res, 200, { ok: true }); return true; }
     if (req.method === 'POST' && url.pathname === '/api/push/test') {
       const r = db.push[me.id]; let ok = 0;
