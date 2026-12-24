@@ -90,6 +90,24 @@ module.exports = function (dataDir, send) {
     res.end(gz ? cache.gz : cache.json);
     return true;
   }
+  /* חיפוש מועמדים בצד השרת (24.12.2026): המילה הראשונה חייבת להתאים, ואז לפי מספר המילים שהותאמו ואורך השם */
+  const norm = t => String(t || '').toLowerCase().replace(/["'`׳״’]/g, '').replace(/[,.()\-–\/%]/g, ' ').replace(/\s+/g, ' ').trim();
+  const stem = w => w.length > 4 && /(ים|ות)$/.test(w) ? w.slice(0, -2) : w.length > 3 && /[הת]$/.test(w) ? w.slice(0, -1) : w;
+  let ix = null, ixT = 0;
+  handle.search = (q, max) => {
+    if (!cache) return [];
+    if (ixT !== cache.t) { ix = cache.items.map(x => ' ' + norm(x[0]) + ' '); ixT = cache.t; }
+    const w0 = norm(q).split(' ').filter(w => w.length > 1), ws = w0.map(stem); if (!ws.length) return [];
+    const wantRaw = /גולמי|יבש|אבק|טרי/.test(q), out = [];
+    ix.forEach((n, i) => {
+      if (n.indexOf(' ' + ws[0]) < 0) return;
+      let s = 0; ws.forEach((w, k) => { if (n.indexOf(' ' + w) >= 0) s += k ? 2 : 3; if (n.indexOf(' ' + w0[k] + ' ') >= 0) s += 1; });
+      if (n.indexOf(' ' + ws[0]) === 0) s += 1.5;
+      if (!wantRaw && /גולמי|יבש|לא מבושל|אבק/.test(n)) s -= 2;
+      out.push([s - n.length / 60, i]);
+    });
+    return out.sort((x, y) => y[0] - x[0]).slice(0, max || 10).map(x => cache.items[x[1]]);
+  };
   handle.refresh = refresh;
   handle.build = build;
   return handle;
