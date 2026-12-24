@@ -137,11 +137,13 @@ module.exports = function (db, save, send, readBody, userFor, paidOk) {
     if (stage === 1) return { title: 'סט · שבועיים על חשבוננו 🎁', body: 'אימונים, תפריט תזונה, עוזר חכם וחברים. 14 יום בלי תשלום, וביטול בלחיצה. רק צריך להתחיל.' };
     return { title: 'סט · המנוי השנתי במחיר מוזל ⚡', body: '249.90 ₪ לשנה במקום 418.80 ₪, חיסכון של 40%. וגם שבועיים חינם בהתחלה.' };
   }
+  /* db.users ממופה לפי שם ולא לפי מזהה (באג שתוקן ב-24.12.2026: בגללו אף הודעה לא נשלחה) */
+  function userById(uid) { return Object.values(db.users || {}).find(u => u && u.id === uid) || null; }
   async function winback(n) {
     if (n.dow === 6 || n.h < 17 || n.h > 20) return;
     for (const uid in db.push) {
-      const rec = db.push[uid], u = db.users && db.users[uid];
-      if (!rec || !rec.subs || !rec.subs.length || rec.nopromo || !u || u.role !== 'trainee' || u.guest) continue;
+      const rec = db.push[uid], u = userById(uid);
+      if (!rec || !rec.subs || !rec.subs.length || rec.nopromo || rec.promoOk !== true || !u || u.role !== 'trainee') continue;   // רק מי שאישר מבצעים במפורש, גם אורח
       if (typeof paidOk === 'function' && paidOk(u)) continue;
       const w = rec.wb = rec.wb || { n: 0, last: 0 };
       if (w.n >= WB_GAPS.length || rec.last === n.d) continue;
@@ -156,8 +158,29 @@ module.exports = function (db, save, send, readBody, userFor, paidOk) {
       console.log('[winback] sent stage ' + (w.n - 1) + ' to ' + uid);
     }
   }
+  /* תזכורת תזונה (24.12.2026): רק למי שביקש. ב-13:00-14:59, אם עוד לא נרשם אוכל היום, ורק למי שהיומן פתוח לו (מנוי, או היום החינמי).
+     אחרי 3 תזכורות ברצף בלי שום רישום מפסיקים, וחוזרים כשנרשם אוכל */
+  async function foodTick(n) {
+    if (n.h < 13 || n.h > 14) return;
+    for (const uid in db.push) {
+      const rec = db.push[uid], u = userById(uid);
+      if (!rec || !rec.food || !rec.subs || !rec.subs.length || !u || u.role !== 'trainee' || rec.fd === n.d) continue;
+      const tr = parse('trainees/' + uid); if (!tr || !tr.profile) continue;
+      const L = tr.nlog || {}, has = !!(L.items && L.items.length), ld = has ? L.d : 0;
+      if (ld === n.d) { rec.fmiss = 0; rec.fd = n.d; save(); continue; }
+      if (ld && ld > (rec.fseen || 0)) { rec.fseen = ld; rec.fmiss = 0; }
+      if ((rec.fmiss || 0) >= 3) continue;
+      if (typeof paidOk === 'function' && !paidOk(u) && tr.freeFoodDay && tr.freeFoodDay !== n.d) continue;
+      rec.fd = n.d; rec.fmiss = (rec.fmiss || 0) + 1; save();
+      const msg = { title: 'סט · מה אכלת היום? 🍽️', body: 'מצלמים את הצלחת והקלוריות נרשמות לבד. לוקח כמה שניות.', url: '/', tab: 'food', kind: 'food' };
+      const keep = [];
+      for (const sb of rec.subs) { const code = await sendPush(sb, msg); if (code !== 404 && code !== 410) keep.push(sb); }
+      rec.subs = keep; save();
+    }
+  }
   async function tick() {
     const n = nowIL();
+    await foodTick(n).catch(e => console.log('[food push] ' + e.message));
     await winback(n).catch(e => console.log('[winback] ' + e.message));
     for (const uid in db.push) {
       const rec = db.push[uid];
@@ -265,11 +288,17 @@ module.exports = function (db, save, send, readBody, userFor, paidOk) {
     const me = userFor(req); if (!me) { send(res, 401, { error: 'login' }); return true; }
     if (req.method === 'GET' && url.pathname === '/api/push/state') {
       const r = db.push[me.id];
-      send(res, 200, { key: b64u(pubRaw), on: !!(r && r.subs && r.subs.length), native: !!(r && r.subs && r.subs.some(x => x.apns)), apns: APNS.on, hour: r && r.hour != null ? r.hour : 17, promo: !(r && r.nopromo) }); return true;
+      send(res, 200, { key: b64u(pubRaw), on: !!(r && r.subs && r.subs.length), native: !!(r && r.subs && r.subs.some(x => x.apns)), apns: APNS.on, hour: r && r.hour != null ? r.hour : 17, promo: !!(r && r.promoOk === true && !r.nopromo), food: !!(r && r.food) }); return true;
     }
     if (req.method === 'POST' && url.pathname === '/api/push/promo') {
       const b = await readBody(req), r = db.push[me.id] = db.push[me.id] || { subs: [], hour: 17 };
-      r.nopromo = b.on === false; save(); send(res, 200, { ok: true, promo: !r.nopromo }); return true;
+      r.nopromo = b.on === false; r.promoOk = b.on !== false; save(); send(res, 200, { ok: true, promo: !r.nopromo }); return true;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/push/prefs') {
+      const b = await readBody(req), r = db.push[me.id] = db.push[me.id] || { subs: [], hour: 17 };
+      if (typeof b.promo === 'boolean') { r.nopromo = !b.promo; r.promoOk = b.promo; }
+      if (typeof b.food === 'boolean') { r.food = b.food; r.fmiss = 0; }
+      save(); send(res, 200, { ok: true }); return true;
     }
     if (req.method === 'POST' && url.pathname === '/api/push/apns') {
       const b = await readBody(req), t = String(b.token || '').replace(/[^0-9a-fA-F]/g, '');
