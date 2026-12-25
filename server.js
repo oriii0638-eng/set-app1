@@ -228,6 +228,8 @@ function scrypt(pw, salt) {
 }
 function send(res, code, body, headers) {
   const h = Object.assign({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, headers || {});
+  /* מחדשים גם את העוגייה בטלפון, לא רק את התוקף בשרת. אחרת מתנתקים 14 יום אחרי הכניסה גם בשימוש יומי */
+  if (res.req && res.req.renewSid && !h['Set-Cookie']) h['Set-Cookie'] = setCookie(res.req, res.req.renewSid, Math.floor(SESSION_MS / 1000));
   if (typeof body === 'object' && !Buffer.isBuffer(body)) { body = JSON.stringify(body); h['Content-Type'] = 'application/json; charset=utf-8'; }
   // gzip for text responses (the app page is ~1.1MB); falls back to plain on any error
   const ae = (res.req && res.req.headers && res.req.headers['accept-encoding']) || '';
@@ -261,7 +263,7 @@ function userFor(req) {
   const u = db.users[s.u] || null;
   if (u && u.blocked) return null;
   if (u && (!u.seen || Date.now() - u.seen > 3600e3)) { u.seen = Date.now(); if (s.exp - Date.now() >= SESSION_MS - 3600e3) save(); }
-  if (s.exp - Date.now() < SESSION_MS - 3600e3) { s.exp = Date.now() + SESSION_MS; save(); }
+  if (s.exp - Date.now() < SESSION_MS - 3600e3) { s.exp = Date.now() + SESSION_MS; save(); req.renewSid = t; }
   return u;
 }
 function setCookie(req, token, maxAge) {
@@ -1435,7 +1437,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (req.method !== 'GET') return send(res, 405, 'x');
     if (url.pathname === '/' || url.pathname === '/index.html') {
-      const me = userFor(req);
+      const me = userFor(req); if (me) req.renewSid = cookies(req).sid;
       return send(res, 200, me ? appPage(me) : guestPage(), { 'Content-Type': 'text/html; charset=utf-8' });
     }
     if (url.pathname === '/login') {
