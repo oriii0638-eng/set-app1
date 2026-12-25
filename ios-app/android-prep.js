@@ -31,6 +31,8 @@ const c = JSON.parse(fs.readFileSync(cf, 'utf8'));
 c.android = c.android || {};
 const ua = fs.existsSync(path.join(A, 'app/google-services.json')) ? 'SetAnd/1 SetFCM/1' : 'SetAnd/1';
 c.android.appendUserAgent = ua;
+// מסך "אין חיבור" משלנו במקום דף השגיאה של הדפדפן
+c.server = Object.assign({}, c.server, { errorPath: 'error.html' });
 fs.writeFileSync(cf, JSON.stringify(c, null, 2));
 
 // 4. גרסה
