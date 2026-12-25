@@ -38,7 +38,7 @@ def tap(t,w=2,exact=False,scroll=0):
 def phase(f):
     log('\n===== ',f.__name__)
     try: f()
-    except Exception: log('EXC',traceback.format_exc()); 
+    except Exception as e: log('EXC',repr(e)[:200]); 
 def start():
     sh('adb shell monkey -p %s -c android.intent.category.LAUNCHER 1'%P)
     for i in range(20):
@@ -94,7 +94,7 @@ def workout():
     snap('workout')
     for i in range(8):
         x=find('סיימתי סט 1')
-        if x and x['b'][3]<H*.85: tapn(x,3); log('set tapped',x['b']); break
+        if x and x['b'][3]<H*.68: tapn(x,3); log('set tapped',x['b']); break
         scroll(.2)
     snap('set_marked')
     d.press('home'); time.sleep(3); sh('adb shell monkey -p %s -c android.intent.category.LAUNCHER 1'%P); time.sleep(4); snap('resume_from_bg')
@@ -145,6 +145,6 @@ def offline():
     sh('adb reverse tcp:3456 tcp:3456'); tap('נסה שוב',8); snap('online_again')
 def icon():
     d.press('home'); time.sleep(1); sh('adb shell input swipe %d %d %d %d 200'%(W//2,int(H*.6),W//2,int(H*.1))); time.sleep(3); snap('drawer')
-for f in (start,wizard,workout,food,food_add,tabs,backbtn,restart,offline,icon): phase(f)
+for f in (start,wizard,food,food_add,tabs,backbtn,icon,restart,offline,workout): phase(f)
 lc=sh('adb logcat -d'); open('out/logcat.txt','w').write(lc)
 log('\nFATAL lines:'); log('\n'.join(l for l in lc.splitlines() if 'FATAL EXCEPTION' in l or 'ANR in' in l or ('Capacitor' in l and ' E ' in l))[:4000])
