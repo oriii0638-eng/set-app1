@@ -139,6 +139,8 @@ def backbtn():
     tap('התחרות',3,True); tap('תפריט',2,True); snap('drawer_open')
     for k in range(3):
         d.press('back'); time.sleep(3); snap('back%d'%k); log('current',d.app_current().get('package'))
+def quickkill():
+    d.press('home'); time.sleep(1); restart()
 def restart():
     sh('adb shell am force-stop '+P); time.sleep(2); start()
 def offline():
@@ -146,6 +148,6 @@ def offline():
     sh('adb reverse tcp:3456 tcp:3456'); tap('נסה שוב',8); snap('online_again')
 def icon():
     d.press('home'); time.sleep(1); sh('adb shell input swipe %d %d %d %d 200'%(W//2,int(H*.6),W//2,int(H*.1))); time.sleep(3); snap('drawer')
-for f in (start,wizard,backbtn,restart,workout): phase(f)
+for f in (start,wizard,quickkill,workout,restart): phase(f)
 lc=sh('adb logcat -d'); open('out/logcat.txt','w').write(lc)
 log('\nFATAL lines:'); log('\n'.join(l for l in lc.splitlines() if 'FATAL EXCEPTION' in l or 'ANR in' in l or ('Capacitor' in l and ' E ' in l))[:4000])
