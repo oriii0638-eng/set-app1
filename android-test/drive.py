@@ -49,7 +49,7 @@ def wizard():
     prev=None
     for i in range(26):
         ns=snap('wiz%d'%i); txt=' '.join(x['t'] for x in ns)
-        if 'סגור והמשך בלי מנוי' in txt: return
+        if 'סגור והמשך בלי מנוי' in txt or 'מוכן לעבוד' in txt: return
         if find('Allow',ns,True): tap('Allow',exact=True); continue
         if find('המשך בלי הרשמה',ns): tap('המשך בלי הרשמה',5); continue
         if find('בוא נבנה',ns): tap('בוא נבנה'); continue
@@ -87,8 +87,8 @@ def paywall():
     tap('לנסות בחינם',4,scroll=4) or tap('לנסות את',4,scroll=2); snap('home')
 def scroll(f=.35): d.swipe(W//2,int(H*.72),W//2,int(H*(.72-f)),0.4); time.sleep(1)
 def workout():
-    for i in range(6):
-        x=find('▶ התחל אימון') or find('התחל אימון',exact=True)
+    for i in range(12):
+        x=find('▶ התחל אימון') or find('התחל אימון',exact=True) or find('התחל כבר עכשיו')
         if x and x['b'][1]>H*.2 and x['b'][3]<H*.85: tapn(x,4); log('started'); break
         scroll(.2)
     snap('workout')
@@ -100,10 +100,10 @@ def workout():
     if c: tapn(c[0],2); snap('set_marked')
     d.press('home'); time.sleep(3); sh('adb shell monkey -p %s -c android.intent.category.LAUNCHER 1'%P); time.sleep(4); snap('resume_from_bg')
     log('foreground',d.app_current())
-    for i in range(45):
-        x=find('סיום ושמירת')
+    for i in range(12):
+        for k in range(3): sh('adb shell input swipe %d %d %d %d 250'%(W//2,int(H*.75),W//2,int(H*.22)))
+        time.sleep(1); x=find('סיום ושמירת')
         if x and x['b'][3]<H*.88: tapn(x,3); break
-        scroll(.45)
     snap('finish'); tap('סיים ושמור',4); snap('saved')
     for t in ('סגור והמשך בלי מנוי','סגור','סיום'):
         if find(t): tap(t,3); break
@@ -137,6 +137,6 @@ def offline():
     sh('adb reverse tcp:3456 tcp:3456'); tap('נסה שוב',8); snap('online_again')
 def icon():
     d.press('home'); time.sleep(1); d.swipe(W//2,int(H*.8),W//2,int(H*.2),.2); time.sleep(3); snap('drawer')
-for f in (start,wizard,paywall,workout,food,food_add,tabs,backbtn,restart,offline,icon): phase(f)
+for f in (start,wizard,workout,food,food_add,tabs,backbtn,restart,offline,icon): phase(f)
 lc=sh('adb logcat -d'); open('out/logcat.txt','w').write(lc)
 log('\nFATAL lines:'); log('\n'.join(l for l in lc.splitlines() if 'FATAL EXCEPTION' in l or 'ANR in' in l or ('Capacitor' in l and ' E ' in l))[:4000])

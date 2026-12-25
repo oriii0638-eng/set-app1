@@ -43,7 +43,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: python3 android-test/drive.py
+          ram-size: 4096M
+          script: timeout 900 python3 android-test/drive.py
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: android-test-out, path: out, retention-days: 7 }
