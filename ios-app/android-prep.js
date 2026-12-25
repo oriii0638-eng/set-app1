@@ -35,6 +35,21 @@ c.android.appendUserAgent = ua;
 c.server = Object.assign({}, c.server, { errorPath: 'error.html' });
 fs.writeFileSync(cf, JSON.stringify(c, null, 2));
 
+// שמירת ההתחברות לדיסק ביציאה מהאפליקציה. בלי זה אנדרואיד שומר רק כל כ-30 שניות, ומי שנרשם וסוגר מהר מאבד את החשבון
+const ma = path.join(A, 'app/src/main/java', ...JSON.parse(fs.readFileSync(path.join(__dirname, 'capacitor.config.json'), 'utf8')).appId.split('.'), 'MainActivity.java');
+let mj = fs.readFileSync(ma, 'utf8');
+if (!mj.includes('CookieManager')) {
+  mj = mj.replace(/extends BridgeActivity\s*\{/, `$&
+    @Override
+    public void onPause() {
+        super.onPause();
+        android.webkit.CookieManager.getInstance().flush();
+    }
+`);
+  if (!mj.includes('CookieManager')) throw new Error('MainActivity: לא נמצא מקום להוספת שמירת ההתחברות');
+  fs.writeFileSync(ma, mj);
+}
+
 // 4. גרסה
 if (vcode) {
   const gr = path.join(A, 'app/build.gradle');
