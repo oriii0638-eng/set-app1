@@ -65,7 +65,8 @@ def wizard():
                 tapn(e,1); 
                 if e is ed[0]: snap('keyboard')
                 sh('adb shell input text '+v); time.sleep(.6)
-            d.press('back'); time.sleep(1); 
+            if 'mInputShown=true' in sh('adb shell dumpsys input_method'): d.press('back')
+            time.sleep(1)
             if 'נעים להכיר' in txt: tap('זכר',1,True)
         else:
             for c in ['אימונים אוטומטיים באפליקציה','חיזוק וכוח','מתחיל/ה','חדר כושר','כן, תזכיר לי']:
