@@ -92,12 +92,11 @@ def workout():
         if x and x['b'][1]>H*.2 and x['b'][3]<H*.85: tapn(x,4); log('started'); break
         scroll(.2)
     snap('workout')
-    for i in range(6):
-        ns=nodes(); c=[x for x in ns if x['vis'] and x['b'][2]<W*.25 and H*.2<x['b'][1] and x['b'][3]<H*.85 and ('Button' in x['c'] or 'Check' in x['c'] or x['ck']) and x['b'][2]-x['b'][0]<W*.2]
-        if c: break
-        scroll(.25)
-    snap('sets'); log('cands',[(x['t'],x['c'],x['b']) for x in c])
-    if c: tapn(c[0],2); snap('set_marked')
+    for i in range(8):
+        x=find('סיימתי סט 1')
+        if x and x['b'][3]<H*.85: tapn(x,3); log('set tapped',x['b']); break
+        scroll(.2)
+    snap('set_marked')
     d.press('home'); time.sleep(3); sh('adb shell monkey -p %s -c android.intent.category.LAUNCHER 1'%P); time.sleep(4); snap('resume_from_bg')
     log('foreground',d.app_current())
     for i in range(12):
@@ -116,27 +115,36 @@ def food():
     for k in range(4): scroll(.4); snap('food_s%d'%k)
 def food_add():
     d.swipe(W//2,int(H*.3),W//2,int(H*.85),.15); d.swipe(W//2,int(H*.3),W//2,int(H*.85),.15); time.sleep(1)
-    for t in ('הוסף','+'):
+    for t in ('+ מזון',):
         for i in range(5):
             if tap(t,3): break
             scroll(.3)
         else: continue
         break
     snap('food_add')
-    ns=nodes(); e=[x for x in ns if 'EditText' in x['c'] and x['vis']]
-    log('inputs',[(x['t'],x['b']) for x in e])
+    try: d(className='android.widget.EditText')[0].set_text('אורז לבן'); time.sleep(2)
+    except Exception as e: log('settext',e)
+    snap('food_search'); d.press('back') if find('Space') else None; time.sleep(1)
+    x=[y for y in nodes() if y['vis'] and 'אורז לבן' in y['t'] and 'Edit' not in y['c'] and y['b'][1]>H*.2]
+    if x: tapn(x[0],3)
+    snap('food_pick')
+    for t in ('הוסף ליומן','הוסף','שמור'):
+        if tap(t,3): break
+    snap('food_added')
 def tabs():
     for t in ['מאגר','התחרות','תפריט','אימון']:
         tap(t,4,True); snap('tab')
 def backbtn():
-    d.press('back'); time.sleep(3); snap('back1'); log('current',d.app_current())
+    tap('התחרות',3,True); tap('תפריט',2,True); snap('drawer_open')
+    for k in range(3):
+        d.press('back'); time.sleep(3); snap('back%d'%k); log('current',d.app_current().get('package'))
 def restart():
     sh('adb shell am force-stop '+P); time.sleep(2); start()
 def offline():
     sh('adb reverse --remove-all'); sh('adb shell am force-stop '+P); time.sleep(1); sh('adb shell monkey -p %s -c android.intent.category.LAUNCHER 1'%P); time.sleep(8); snap('offline')
     sh('adb reverse tcp:3456 tcp:3456'); tap('נסה שוב',8); snap('online_again')
 def icon():
-    d.press('home'); time.sleep(1); d.swipe(W//2,int(H*.8),W//2,int(H*.2),.2); time.sleep(3); snap('drawer')
+    d.press('home'); time.sleep(1); sh('adb shell input swipe %d %d %d %d 200'%(W//2,int(H*.6),W//2,int(H*.1))); time.sleep(3); snap('drawer')
 for f in (start,wizard,workout,food,food_add,tabs,backbtn,restart,offline,icon): phase(f)
 lc=sh('adb logcat -d'); open('out/logcat.txt','w').write(lc)
 log('\nFATAL lines:'); log('\n'.join(l for l in lc.splitlines() if 'FATAL EXCEPTION' in l or 'ANR in' in l or ('Capacitor' in l and ' E ' in l))[:4000])
