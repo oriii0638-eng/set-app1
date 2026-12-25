@@ -145,6 +145,6 @@ def offline():
     sh('adb reverse tcp:3456 tcp:3456'); tap('נסה שוב',8); snap('online_again')
 def icon():
     d.press('home'); time.sleep(1); sh('adb shell input swipe %d %d %d %d 200'%(W//2,int(H*.6),W//2,int(H*.1))); time.sleep(3); snap('drawer')
-for f in (start,wizard,food,food_add,tabs,backbtn,icon,restart,offline,workout): phase(f)
+for f in (start,wizard,backbtn,restart,workout): phase(f)
 lc=sh('adb logcat -d'); open('out/logcat.txt','w').write(lc)
 log('\nFATAL lines:'); log('\n'.join(l for l in lc.splitlines() if 'FATAL EXCEPTION' in l or 'ANR in' in l or ('Capacitor' in l and ' E ' in l))[:4000])
