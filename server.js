@@ -631,6 +631,9 @@ async function api(req, res, url) {
     db.support = db.support || [];
     db.support.unshift({ id: rid(8), t: Date.now(), kind: 'help', user: who ? who.name : String(b.username || '').trim().slice(0, 40), contact: contact || (who && (who.phone || who.email)) || '', msg, done: false });
     db.support = db.support.slice(0, 400); save();
+    /* התראה לטלפון של המנהל הראשי בלבד */
+    const adm = adminUserG();
+    if (adm && !(who && who.id === adm.id)) pushHandle.notify(adm.id, { kind: 'support' + db.support[0].id, url: '/', title: 'פנייה חדשה מ' + (db.support[0].user || 'משתמש') + ' 📩', body: msg.slice(0, 140) }).catch(() => 0);
     return send(res, 200, { ok: true });
   }
   if (req.method === 'POST' && url.pathname === '/api/reset') {
